@@ -223,6 +223,31 @@ describe("TodoList", () => {
     expect(wrapper.emitted("openChange")).toBeUndefined();
   });
 
+  it("keeps auto-collapse for a controlled panel that mounts terminal", async () => {
+    const wrapper = mountTodo({
+      open: true,
+      items: [todo("1", "completed")],
+    });
+
+    // 受控模式下初始状态由宿主决定，不能预置自动折叠标记。
+    expect(wrapper.emitted("openChange")).toBeUndefined();
+    expect(wrapper.find(HEADER_SELECTOR).attributes("aria-expanded")).toBe(
+      "true",
+    );
+
+    await wrapper.setProps({
+      open: true,
+      items: [todo("1", "completed"), todo("2", "pending")],
+    });
+    await wrapper.setProps({
+      open: true,
+      items: [todo("1", "completed"), todo("2", "completed")],
+    });
+
+    expect(lastPayload(wrapper, "openChange")).toEqual([false]);
+    expect(lastPayload(wrapper, "update:open")).toEqual([false]);
+  });
+
   it("keeps an explicitly opened panel when it mounts terminal", () => {
     const wrapper = mountTodo({
       defaultOpen: true,

@@ -43,9 +43,14 @@ export function useTodoListOpen(options: TodoListOpenOptions) {
    *
    * 下面的 watch 不是 `immediate`，只认挂载后的变化；不补这一处，重新挂载一个
    * 已结束的计划会一直敞着，与「全部进入终态即收起」的语义不符。
+   *
+   * 受控模式下初始展开状态由 `open` 决定，这里不能预置折叠标记：
+   * `mergedOpen` 仍是宿主的 `true`，标记会挡住下面「全部终态」的广播，
+   * 且只有 `open` 变化才会清除，宿主一直传 `true` 就永久失去自动折叠。
    */
   const mountCollapsed =
     collapseOnMount &&
+    open.value === undefined &&
     defaultOpen.value &&
     collapseOnComplete.value &&
     areAllTerminal(items.value);
