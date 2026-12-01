@@ -61,22 +61,22 @@ Adding an entry smooth-scrolls the container to the bottom so the newest task st
 
 Properties marked ✓ can be configured globally through `XProProvider`.
 
-| Property            | Description                                                                                    | Type                     | Default    | Version | Global Config |
-| ------------------- | ---------------------------------------------------------------------------------------------- | ------------------------ | ---------- | ------- | ------------- |
-| prefixCls           | Component class prefix                                                                         | `string`                 | -          | -       | ×             |
-| rootClass           | Class applied to the component root                                                            | `string`                 | -          | -       | ×             |
-| items               | Task entries                                                                                   | `TodoItem[]`             | -          | -       | ×             |
-| title               | Header title                                                                                   | `string`                 | `'To-dos'` | -       | ✓             |
-| open                | Whether the list is open. Controlled, supports `v-model:open`.                                 | `boolean`                | -          | -       | ✓             |
-| defaultOpen         | Initial open state (uncontrolled)                                                              | `boolean`                | `true`     | -       | ✓             |
-| collapseOnComplete  | Collapse automatically once every task reaches a terminal state                                | `boolean`                | `true`     | -       | ✓             |
-| maxHeight           | Max height of the task list in px, scrolling beyond it                                         | `number`                 | `248`      | -       | ✓             |
-| expandedKeys        | Expanded row ids. Controlled, supports `v-model:expandedKeys`.                                 | `string[]`               | -          | -       | ×             |
-| defaultExpandedKeys | Initial expanded row ids (uncontrolled)                                                        | `string[]`               | -          | -       | ×             |
-| indentSize          | Left indent per expansion level in px                                                          | `number`                 | `20`       | -       | ×             |
-| recursiveCount      | Whether counting and auto-collapse include child tasks                                         | `boolean`                | `false`    | -       | ×             |
-| classes             | Customize class for each semantic structure inside the component. Supports object or function. | `TodoListClassNamesType` | -          | -       | ✓             |
-| styles              | Customize inline style for each semantic structure. Supports object or function.               | `TodoListStylesType`     | -          | -       | ✓             |
+| Property            | Description                                                                                                | Type                     | Default    | Version | Global Config |
+| ------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------ | ---------- | ------- | ------------- |
+| prefixCls           | Component class prefix                                                                                     | `string`                 | -          | -       | ×             |
+| rootClass           | Class applied to the component root                                                                        | `string`                 | -          | -       | ×             |
+| items               | Task entries                                                                                               | `TodoItem[]`             | -          | -       | ×             |
+| title               | Header title                                                                                               | `string`                 | `'To-dos'` | -       | ✓             |
+| open                | Whether the list is open. Controlled, supports `v-model:open`.                                             | `boolean`                | -          | -       | ✓             |
+| defaultOpen         | Initial open state (uncontrolled); when omitted, a list that is already terminal on mount starts collapsed | `boolean`                | `true`     | -       | ✓             |
+| collapseOnComplete  | Collapse automatically once every task reaches a terminal state                                            | `boolean`                | `true`     | -       | ✓             |
+| maxHeight           | Max height of the task list in px, scrolling beyond it                                                     | `number`                 | `248`      | -       | ✓             |
+| expandedKeys        | Expanded row ids. Controlled, supports `v-model:expandedKeys`.                                             | `string[]`               | -          | -       | ×             |
+| defaultExpandedKeys | Initial expanded row ids (uncontrolled)                                                                    | `string[]`               | -          | -       | ×             |
+| indentSize          | Left indent per expansion level in px                                                                      | `number`                 | `20`       | -       | ×             |
+| recursiveCount      | Whether counting and auto-collapse include child tasks                                                     | `boolean`                | `false`    | -       | ×             |
+| classes             | Customize class for each semantic structure inside the component. Supports object or function.             | `TodoListClassNamesType` | -          | -       | ✓             |
+| styles              | Customize inline style for each semantic structure. Supports object or function.                           | `TodoListStylesType`     | -          | -       | ✓             |
 
 ### TodoItem {#todo-item}
 
