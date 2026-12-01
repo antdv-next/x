@@ -47,6 +47,7 @@ This is the part of the component most worth reading carefully:
 
 - **Collapsing is triggered by "nothing left to do", not by "everything completed".** The counter shows `completed / total` (successes only), but the list collapses when every item reaches a terminal state — `completed` **or** `cancelled` — and the list is non-empty. A plan of "3 done + 1 cancelled" collapses; requiring a literal "all completed" would leave a finished run open forever.
 - **An empty list never collapses**: having no tasks is not the same as having finished them.
+- **A list that is already terminal on mount starts collapsed.** When every item is terminal at first render (for example, reopening a finished session), the panel starts collapsed rather than staying open just because no status change ever fired after mount. If the host declares `defaultOpen` — directly or through `XProProvider` — that declaration wins for the initial state.
 - **Auto-expand only undoes a collapse it caused itself.** The component records whether the current collapse came from auto-collapse, and a manual toggle clears that mark. So once the reader has collapsed the panel, a new task will not push it open — otherwise the host could not express "keep it closed" through this prop.
 - Set `collapseOnComplete` to `false` to turn the whole behavior off.
 

@@ -106,6 +106,7 @@ describe("TodoList", () => {
 
   it("labels each row status for assistive technology", () => {
     const wrapper = mountTodo({
+      defaultOpen: true,
       items: [todo("1", "completed"), todo("2", "cancelled")],
     });
 
@@ -202,6 +203,63 @@ describe("TodoList", () => {
     );
   });
 
+  /**
+   * watch 不是 `immediate`，挂载本身不会触发回调；因此「挂载时就已无事可做」
+   * 必须单独初始化，否则重新打开一段已结束的计划会一直敞着。
+   */
+  it("collapses on mount when the list is already terminal", () => {
+    const wrapper = mountTodo({
+      items: [
+        todo("1", "completed"),
+        todo("2", "completed"),
+        todo("3", "cancelled"),
+      ],
+    });
+
+    expect(wrapper.find(HEADER_SELECTOR).attributes("aria-expanded")).toBe(
+      "false",
+    );
+    // 初始状态由组件自己决定，不应对外广播一次「变化」。
+    expect(wrapper.emitted("openChange")).toBeUndefined();
+  });
+
+  it("keeps an explicitly opened panel when it mounts terminal", () => {
+    const wrapper = mountTodo({
+      defaultOpen: true,
+      items: [todo("1", "completed"), todo("2", "cancelled")],
+    });
+
+    expect(wrapper.find(HEADER_SELECTOR).attributes("aria-expanded")).toBe(
+      "true",
+    );
+  });
+
+  it("does not collapse on mount when collapseOnComplete is off", () => {
+    const wrapper = mountTodo({
+      collapseOnComplete: false,
+      items: [todo("1", "completed"), todo("2", "cancelled")],
+    });
+
+    expect(wrapper.find(HEADER_SELECTOR).attributes("aria-expanded")).toBe(
+      "true",
+    );
+  });
+
+  it("re-opens a mount-time collapse when a new task arrives", async () => {
+    const wrapper = mountTodo({ items: [todo("1", "completed")] });
+    expect(wrapper.find(HEADER_SELECTOR).attributes("aria-expanded")).toBe(
+      "false",
+    );
+
+    await wrapper.setProps({
+      items: [todo("1", "completed"), todo("2", "pending")],
+    });
+
+    expect(wrapper.find(HEADER_SELECTOR).attributes("aria-expanded")).toBe(
+      "true",
+    );
+  });
+
   it("does not auto-collapse when collapseOnComplete is off", async () => {
     const wrapper = mountTodo({
       collapseOnComplete: false,
@@ -250,6 +308,7 @@ describe("TodoList", () => {
    */
   it("keeps a manual collapse when a new task arrives", async () => {
     const wrapper = mountTodo({
+      defaultOpen: true,
       items: [todo("1", "completed"), todo("2", "completed")],
     });
 
@@ -300,6 +359,7 @@ describe("TodoList", () => {
 
   it("merges semantic classes and styles, with props winning", () => {
     const wrapper = mountTodo({
+      defaultOpen: true,
       items: [todo("1", "completed")],
       classes: { item: "custom-item" },
       styles: { item: { color: "red" } },
@@ -326,6 +386,22 @@ describe("TodoList", () => {
     );
 
     await wrapper.setProps({});
+    expect(wrapper.find(HEADER_SELECTOR).attributes("aria-expanded")).toBe(
+      "true",
+    );
+  });
+
+  it("takes an explicit defaultOpen from the provider as the mount state", () => {
+    const wrapper = mount(XProProvider, {
+      props: { todoList: { defaultOpen: true } },
+      slots: {
+        default: () =>
+          h(TodoList, {
+            items: [todo("1", "completed"), todo("2", "cancelled")],
+          }),
+      },
+    });
+
     expect(wrapper.find(HEADER_SELECTOR).attributes("aria-expanded")).toBe(
       "true",
     );

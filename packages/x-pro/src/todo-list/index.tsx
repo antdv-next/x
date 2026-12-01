@@ -126,6 +126,15 @@ const TodoList = defineComponent<
     const mergedDefaultOpen = computed(
       () => props.defaultOpen ?? xProConfig.value.defaultOpen ?? true,
     );
+    /**
+     * `defaultOpen` 是「初始展开状态」的显式声明：宿主（含 `XProProvider`）
+     * 一旦给了值，挂载时就听它的，不再因为列表已终态而自动收起。
+     */
+    const hasExplicitDefaultOpen = computed(
+      () =>
+        props.defaultOpen !== undefined ||
+        xProConfig.value.defaultOpen !== undefined,
+    );
     const mergedIndentSize = computed(
       () => props.indentSize ?? DEFAULT_INDENT_SIZE,
     );
@@ -172,6 +181,7 @@ const TodoList = defineComponent<
       open: computed(() => props.open),
       defaultOpen: mergedDefaultOpen,
       collapseOnComplete: mergedCollapseOnComplete,
+      collapseOnMount: !hasExplicitDefaultOpen.value,
       setOpen: updateOpen,
     });
 

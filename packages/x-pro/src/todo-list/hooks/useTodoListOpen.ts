@@ -12,6 +12,12 @@ export interface TodoListOpenOptions {
   open: ComputedRef<boolean | undefined>;
   defaultOpen: Ref<boolean>;
   collapseOnComplete: Ref<boolean>;
+  /**
+   * 挂载时列表已全部终态是否直接收起。
+   *
+   * 宿主显式声明了 `defaultOpen` 时传 `false`，初始状态由宿主说了算。
+   */
+  collapseOnMount: boolean;
   /** 状态变化统一出口，负责广播 `update:open` 与 `openChange`。 */
   setOpen: (open: boolean) => void;
 }
@@ -23,11 +29,30 @@ export interface TodoListOpenOptions {
  * 否则宿主无法用这一属性表达「收起」的意图。
  */
 export function useTodoListOpen(options: TodoListOpenOptions) {
-  const { items, open, defaultOpen, collapseOnComplete, setOpen } = options;
+  const {
+    items,
+    open,
+    defaultOpen,
+    collapseOnComplete,
+    collapseOnMount,
+    setOpen,
+  } = options;
 
-  const innerOpen = ref(defaultOpen.value);
+  /**
+   * 挂载时列表已经「无事可做」：初始就按收起处理。
+   *
+   * 下面的 watch 不是 `immediate`，只认挂载后的变化；不补这一处，重新挂载一个
+   * 已结束的计划会一直敞着，与「全部进入终态即收起」的语义不符。
+   */
+  const mountCollapsed =
+    collapseOnMount &&
+    defaultOpen.value &&
+    collapseOnComplete.value &&
+    areAllTerminal(items.value);
+
+  const innerOpen = ref(defaultOpen.value && !mountCollapsed);
   /** 当前折叠是否由自动折叠造成；任何手动切换都会清除它。 */
-  const autoCollapsed = ref(false);
+  const autoCollapsed = ref(mountCollapsed);
 
   const mergedOpen = computed(() => open.value ?? innerOpen.value);
 
