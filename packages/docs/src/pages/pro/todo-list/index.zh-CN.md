@@ -48,6 +48,7 @@ packageName: x-pro
 
 - **折叠的触发条件是「无事可做」，而不是「全部完成」。** 计数器显示的是 `completed / total`（只数成功），但折叠发生在每一项都进入终态时——`completed` **或** `cancelled`，且列表非空。一个「3 完成 + 1 取消」的计划会收起；若严格要求字面意义上的「全部 completed」，一个已跑完的计划会永远敞着。
 - **空列表不触发折叠**：没有任务可做时不代表计划已完成。
+- **挂载时就已无事可做的列表同样收起。** 第一次渲染时每一项都已是终态（例如重新打开一段已结束的会话），初始状态直接按收起处理，不会因为「挂载后没有发生状态变化」而一直敞着。宿主显式声明了 `defaultOpen`（含通过 `XProProvider` 声明）时，初始状态以宿主的声明为准。
 - **自动展开只撤销「自己造成的」折叠。** 组件记录当前折叠是否由自动折叠发起；用户手动切换会清掉这个标记。因此用户主动收起面板后，新增任务不会把它顶开——否则宿主无法用这一属性表达「收起」的意图。
 - `collapseOnComplete` 置为 `false` 可完全关闭这套行为。
 
@@ -68,7 +69,7 @@ packageName: x-pro
 | items               | 任务条目                                                   | `TodoItem[]`             | -          | -    | ×        |
 | title               | 头部标题                                                   | `string`                 | `'To-dos'` | -    | ✓        |
 | open                | 是否展开，受控，支持 `v-model:open`                        | `boolean`                | -          | -    | ✓        |
-| defaultOpen         | 初始展开状态，非受控                                       | `boolean`                | `true`     | -    | ✓        |
+| defaultOpen         | 初始展开状态，非受控；未设置时挂载即全部终态会初始收起     | `boolean`                | `true`     | -    | ✓        |
 | collapseOnComplete  | 全部任务进入终态后是否自动折叠                             | `boolean`                | `true`     | -    | ✓        |
 | maxHeight           | 任务列表最大高度，单位 px，超出后滚动                      | `number`                 | `248`      | -    | ✓        |
 | expandedKeys        | 展开的任务行 id，受控，支持 `v-model:expandedKeys`         | `string[]`               | -          | -    | ×        |

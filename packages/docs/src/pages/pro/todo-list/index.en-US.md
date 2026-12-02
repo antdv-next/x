@@ -47,6 +47,7 @@ This is the part of the component most worth reading carefully:
 
 - **Collapsing is triggered by "nothing left to do", not by "everything completed".** The counter shows `completed / total` (successes only), but the list collapses when every item reaches a terminal state — `completed` **or** `cancelled` — and the list is non-empty. A plan of "3 done + 1 cancelled" collapses; requiring a literal "all completed" would leave a finished run open forever.
 - **An empty list never collapses**: having no tasks is not the same as having finished them.
+- **A list that is already terminal on mount starts collapsed.** When every item is terminal at first render (for example, reopening a finished session), the panel starts collapsed rather than staying open just because no status change ever fired after mount. If the host declares `defaultOpen` — directly or through `XProProvider` — that declaration wins for the initial state.
 - **Auto-expand only undoes a collapse it caused itself.** The component records whether the current collapse came from auto-collapse, and a manual toggle clears that mark. So once the reader has collapsed the panel, a new task will not push it open — otherwise the host could not express "keep it closed" through this prop.
 - Set `collapseOnComplete` to `false` to turn the whole behavior off.
 
@@ -60,22 +61,22 @@ Adding an entry smooth-scrolls the container to the bottom so the newest task st
 
 Properties marked ✓ can be configured globally through `XProProvider`.
 
-| Property            | Description                                                                                    | Type                     | Default    | Version | Global Config |
-| ------------------- | ---------------------------------------------------------------------------------------------- | ------------------------ | ---------- | ------- | ------------- |
-| prefixCls           | Component class prefix                                                                         | `string`                 | -          | -       | ×             |
-| rootClass           | Class applied to the component root                                                            | `string`                 | -          | -       | ×             |
-| items               | Task entries                                                                                   | `TodoItem[]`             | -          | -       | ×             |
-| title               | Header title                                                                                   | `string`                 | `'To-dos'` | -       | ✓             |
-| open                | Whether the list is open. Controlled, supports `v-model:open`.                                 | `boolean`                | -          | -       | ✓             |
-| defaultOpen         | Initial open state (uncontrolled)                                                              | `boolean`                | `true`     | -       | ✓             |
-| collapseOnComplete  | Collapse automatically once every task reaches a terminal state                                | `boolean`                | `true`     | -       | ✓             |
-| maxHeight           | Max height of the task list in px, scrolling beyond it                                         | `number`                 | `248`      | -       | ✓             |
-| expandedKeys        | Expanded row ids. Controlled, supports `v-model:expandedKeys`.                                 | `string[]`               | -          | -       | ×             |
-| defaultExpandedKeys | Initial expanded row ids (uncontrolled)                                                        | `string[]`               | -          | -       | ×             |
-| indentSize          | Left indent per expansion level in px                                                          | `number`                 | `20`       | -       | ×             |
-| recursiveCount      | Whether counting and auto-collapse include child tasks                                         | `boolean`                | `false`    | -       | ×             |
-| classes             | Customize class for each semantic structure inside the component. Supports object or function. | `TodoListClassNamesType` | -          | -       | ✓             |
-| styles              | Customize inline style for each semantic structure. Supports object or function.               | `TodoListStylesType`     | -          | -       | ✓             |
+| Property            | Description                                                                                                | Type                     | Default    | Version | Global Config |
+| ------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------ | ---------- | ------- | ------------- |
+| prefixCls           | Component class prefix                                                                                     | `string`                 | -          | -       | ×             |
+| rootClass           | Class applied to the component root                                                                        | `string`                 | -          | -       | ×             |
+| items               | Task entries                                                                                               | `TodoItem[]`             | -          | -       | ×             |
+| title               | Header title                                                                                               | `string`                 | `'To-dos'` | -       | ✓             |
+| open                | Whether the list is open. Controlled, supports `v-model:open`.                                             | `boolean`                | -          | -       | ✓             |
+| defaultOpen         | Initial open state (uncontrolled); when omitted, a list that is already terminal on mount starts collapsed | `boolean`                | `true`     | -       | ✓             |
+| collapseOnComplete  | Collapse automatically once every task reaches a terminal state                                            | `boolean`                | `true`     | -       | ✓             |
+| maxHeight           | Max height of the task list in px, scrolling beyond it                                                     | `number`                 | `248`      | -       | ✓             |
+| expandedKeys        | Expanded row ids. Controlled, supports `v-model:expandedKeys`.                                             | `string[]`               | -          | -       | ×             |
+| defaultExpandedKeys | Initial expanded row ids (uncontrolled)                                                                    | `string[]`               | -          | -       | ×             |
+| indentSize          | Left indent per expansion level in px                                                                      | `number`                 | `20`       | -       | ×             |
+| recursiveCount      | Whether counting and auto-collapse include child tasks                                                     | `boolean`                | `false`    | -       | ×             |
+| classes             | Customize class for each semantic structure inside the component. Supports object or function.             | `TodoListClassNamesType` | -          | -       | ✓             |
+| styles              | Customize inline style for each semantic structure. Supports object or function.                           | `TodoListStylesType`     | -          | -       | ✓             |
 
 ### TodoItem {#todo-item}
 
