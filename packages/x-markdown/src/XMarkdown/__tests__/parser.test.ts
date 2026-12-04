@@ -66,6 +66,46 @@ describe("XMarkdown Parser (marked v16)", () => {
       expect(anchor.nextSibling?.textContent).toBe("），继续");
     });
 
+    it("stops an ASCII bare URL before its full-width annotation", () => {
+      const result = new Parser().parse(
+        "卡片已经按你的要求落成 Vue 组件了，预览在 http://localhost:3111/components/contributor-card（dev server 还开着）。",
+      );
+
+      expect(result).toBe(
+        '<p>卡片已经按你的要求落成 Vue 组件了，预览在 <a href="http://localhost:3111/components/contributor-card" target="_blank" rel="noopener noreferrer">http://localhost:3111/components/contributor-card</a>（dev server 还开着）。</p>',
+      );
+    });
+
+    it.each([
+      ["https://example.com/path，继续", "https://example.com/path", "，继续"],
+      ["https://example.com/path。继续", "https://example.com/path", "。继续"],
+      ["https://example.com/path）继续", "https://example.com/path", "）继续"],
+      [
+        "https://example.com/path_(bar)，继续",
+        "https://example.com/path_(bar)",
+        "，继续",
+      ],
+      ["www.example.com/path，继续", "www.example.com/path", "，继续"],
+      [
+        "https://example.com/?tag=A&label;，继续",
+        "https://example.com/?tag=A&label;",
+        "，继续",
+      ],
+    ])(
+      "ends an ASCII bare URL at its CJK prose boundary: %s",
+      (input, text, tail) => {
+        const anchor = parseDocument(new Parser().parse(input)).querySelector(
+          "a",
+        )!;
+
+        expect(anchor.textContent).toBe(text);
+        expect(anchor.getAttribute("href")).toBe(
+          text.startsWith("www.") ? `http://${text}` : text,
+        );
+        expect(anchor.nextSibling?.textContent).toBe(tail);
+      },
+    );
+
     it.each([
       "https://www.例子.中国 了解",
       "https://docs【测试】.example.com/path，继续",
@@ -77,7 +117,6 @@ describe("XMarkdown Parser (marked v16)", () => {
       "https://example.com/docs/v1.中文版",
       "https://example.com/search?关键词",
       "https://example.com/search?q=版本)中文，继续",
-      "https://example.com/?tag=A&label;，继续",
       "（https://example.com/路径）详情",
       "（https://example.com/路径）",
       "（https://example.com/路径（详情），继续",
