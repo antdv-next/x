@@ -738,3 +738,39 @@ escaping with the standard-entity baseline).
   wrappers with stock marked, and checks DOM `href`, label and surrounding
   text for the original repro, nested wrappers, IDNs, trailing query
   characters, entity forms, GFM configuration and custom tokenizers.
+
+#### 2026-12-04: linkify-it ends ASCII bare URLs at CJK prose after a path
+
+- **Repro:** `卡片已经按你的要求落成 Vue 组件了，预览在 http://localhost:3111/components/contributor-card（dev server 还开着）。`
+  marked 16.4.2's GFM autolink only stops at ASCII whitespace/`<`, so the
+  token is `http://localhost:3111/components/contributor-card（dev` and the
+  Chinese parenthesis plus the first word are painted as the link.
+- **Ground truth:** a raw CJK punctuation cannot be part of an ASCII URL; the
+  URL ends at `contributor-card`. `linkify-it` 6.1.0 ends bare links at
+  Unicode punctuation (`\p{P}`) and keeps balanced ASCII brackets, so its match
+  index is the prose boundary.
+- **Decision:** use `linkify-it` only as a boundary oracle for the built-in
+  `url` tokenizer. Skip its boundary when the match is not shorter than the
+  marked token, the boundary character is not CJK/full-width punctuation, the
+  URL prefix before the boundary is not ASCII-only, or the prefix has no `/`
+  after the authority. Then shorten `raw`/`text`/`href` to the linkify
+  boundary. `www.`/email support comes from `fuzzyLink`/`fuzzyEmail`;
+  `matchAtStart` is schema-only, so fuzzy links use `match()` and require
+  `index === 0`.
+- **Why not use linkify's boundary wholesale:** linkify also cuts
+  `https://docs【测试】.example.com/path` at the host `【` (losing the IDN),
+  cuts `?tag=A&label;` at `;` (losing the entity-shaped query suffix), and
+  cuts `?q=版本)中文` at `)` (changing a query value the browser accepts).
+  Those cases are already documented in the 2026-11-26 entries; the ASCII-only
+  prefix and path-slash gates keep them out of this rule.
+- **Remaining ambiguity:** an authority-only URL followed by full-width prose
+  (`https://example.com（说明）`) is still kept whole by marked, and a URL that
+  already contains CJK (`/路径，详情`, `/路径（详情）`) intentionally stays with
+  marked. Use `[label](URL)` for an exact boundary. This rule fixes the
+  common “ASCII URL + path + Chinese sentence” case without guessing the
+  ambiguous ones.
+- **Covering tests:** `parser.test.ts` -> `CJK autolinks`: the reported repro,
+  `，`/`。`/`）` after an ASCII path, balanced `path_(bar)`, fuzzy `www.`, and
+  the entity-shaped `&label;` query keeping `;` inside the link while the
+  trailing prose moves outside; the existing CJK-path, IDN-host, ASCII-closer
+  and wrapper cases stay unchanged.

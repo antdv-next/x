@@ -1,5 +1,6 @@
 import type { Token, Tokens } from "marked";
 
+import { linkifyit } from "linkify-it";
 import { Marked, Tokenizer } from "marked";
 
 import type { MarkedConfig, ParserOptions } from "../interface";
@@ -13,6 +14,10 @@ const escapeReplacements: Record<string, string> = {
 };
 const ATTRIBUTE_ENTITY_RE = /&(?!(?:#\d{1,7}|#[xX][0-9a-fA-F]{1,6}|\w+);)/g;
 const CJK_WRAPPER_TRAILING_PUNCTUATION = /^[，。！？；：、]/u;
+const CJK_PUNCTUATION =
+  /[\u2014\u2026\u2018\u2019\u201c\u201d\u3001-\u303f\uff01-\uff0f\uff1a-\uff20\uff3b-\uff40\uff5b-\uff65]/u;
+const ASCII_URL = /^[\x20-\x7e]+$/;
+const cjkLinkifier = linkifyit({ fuzzyLink: true, fuzzyEmail: true });
 
 export function escapeHtml(html: string): string {
   if (/[&<>"']/.test(html)) {
@@ -62,6 +67,42 @@ function trimCjkAutolinkWrapper(token: Tokens.Link, src: string): Tokens.Link {
     }
   }
   return token;
+}
+
+/**
+ * linkify-it ends bare links at Unicode punctuation and understands balanced
+ * ASCII brackets. Use it only to shorten a token marked would otherwise carry
+ * into prose, and only when the shorter prefix is an ASCII URL with a path: a
+ * raw CJK punctuation cannot belong to an ASCII URL, while a URL that already
+ * contains CJK (`/路径（详情）`) may legitimately include it. Authority-only URLs
+ * stay with marked so `https://docs【测试】.example.com` is not cut at the host
+ * bracket.
+ */
+function trimCjkAutolinkBoundary(token: Tokens.Link, src: string): Tokens.Link {
+  // `matchAtStart` is schema-only; fuzzy `www.` links need `match` + index 0.
+  const [match] = cjkLinkifier.match(src) ?? [];
+  if (!match || match.index !== 0 || match.lastIndex >= token.raw.length) {
+    return token;
+  }
+  if (!CJK_PUNCTUATION.test(src.charAt(match.lastIndex))) return token;
+
+  const raw = src.slice(0, match.lastIndex);
+  if (!ASCII_URL.test(raw)) return token;
+
+  const schemeEnd = raw.indexOf("://");
+  const authorityStart = schemeEnd === -1 ? 0 : schemeEnd + 3;
+  if (raw.indexOf("/", authorityStart) === -1) return token;
+
+  return {
+    ...token,
+    raw,
+    text: raw,
+    href: token.href.slice(
+      0,
+      token.href.length - token.raw.length + raw.length,
+    ),
+    tokens: [{ type: "text", raw, text: raw }],
+  };
 }
 
 export class Parser {
@@ -142,10 +183,12 @@ export class Parser {
           const token = Tokenizer.prototype.url.call(this, src);
           if (!token) return undefined;
 
-          const link =
+          const link = trimCjkAutolinkBoundary(
             wrappedSources.get(this.lexer) === src
               ? trimCjkAutolinkWrapper(token, src)
-              : token;
+              : token,
+            src,
+          );
           bareAutolinks.add(link);
           return link;
         },

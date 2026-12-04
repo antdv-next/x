@@ -4,7 +4,14 @@ import { globSync } from "tinyglobby";
 import dts from "unplugin-dts/vite";
 import { defineConfig } from "vite-plus";
 
-const external = ["vue", "marked", "katex", "dompurify", /^katex\/.*/];
+const external = [
+  "vue",
+  "marked",
+  "katex",
+  "dompurify",
+  "linkify-it",
+  /^katex\/.*/,
+];
 const DIST_DIR = "dist";
 const PLUGINS_DIR = "plugins";
 
