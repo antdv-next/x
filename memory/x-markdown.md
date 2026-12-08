@@ -580,6 +580,14 @@ review that reports them is reporting upstream's behaviour.
 - **Covering test:** `useStreaming.test.ts` → "useStreaming inline construct
   right after a list marker" (task markers, single-char labels, and the
   "does not hold the rest of the stream pending" block with both repro inputs).
+- **Not covered on purpose:** a label that itself contains `]` (`- [[x]](htt`)
+  stays raw text instead of handing over. Widening the handover test to the
+  link rule's greedy `^\[[^\r\n]{0,1000}\]\(` would also flip
+  `- [注] 见 [文档](htt` and `- [WIP] see [link](htt` from visible text to a
+  pending placeholder mid-stream, because the greedy label matches up to the
+  last `](` in the line. The nested-bracket shape is rarer than a bracketed tag
+  followed by a link, and it is not a regression (it rendered raw before the
+  #1995 port too).
 
 ### 2026-12-08: a closed link label settles once prose follows it
 
