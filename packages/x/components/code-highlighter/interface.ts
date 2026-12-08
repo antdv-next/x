@@ -59,6 +59,12 @@ export interface CodeHighlighterProps extends Omit<
    */
   showLineNumbers?: boolean;
   /**
+   * @desc Whether to wrap long lines
+   * @descZH 是否自动换行
+   * @default false
+   */
+  wrapLongLines?: boolean;
+  /**
    * 是否显示语言标识
    */
   showLanguage?: boolean;

@@ -165,4 +165,55 @@ describe("CodeHighlighter", () => {
     await flushPromises();
     expect(shikiMock.codeToHtml.mock.calls.length).toBeGreaterThan(calls);
   });
+
+  describe("wrapLongLines", () => {
+    it("does not wrap long lines by default", async () => {
+      const wrapper = mount(CodeHighlighter, {
+        props: { content },
+      });
+
+      await flushPromises();
+
+      const code = wrapper.find(".antd-code-highlighter-code");
+      expect(code.exists()).toBe(true);
+      expect(code.classes()).not.toContain("antd-code-highlighter-wrap");
+      // Shiki output is still rendered untouched.
+      expect(code.find("pre > code").exists()).toBe(true);
+    });
+
+    it("adds the wrap modifier when wrapLongLines is true", async () => {
+      const wrapper = mount(CodeHighlighter, {
+        props: {
+          content:
+            "const aVeryLongVariableName = someFunction(arg1, arg2, arg3);",
+          wrapLongLines: true,
+        },
+      });
+
+      await flushPromises();
+
+      const code = wrapper.find(".antd-code-highlighter-code");
+      expect(code.classes()).toContain("antd-code-highlighter-wrap");
+      // The `-wrap` rule sets white-space: pre-wrap on the rendered code.
+      expect(code.find("pre > code").exists()).toBe(true);
+    });
+
+    it("keeps line numbers and the copy button when wrapping", async () => {
+      const wrapper = mount(CodeHighlighter, {
+        props: {
+          content: `line one\nline two`,
+          wrapLongLines: true,
+        },
+      });
+
+      await flushPromises();
+
+      expect(
+        wrapper.findAll(".antd-code-highlighter-line-number"),
+      ).toHaveLength(2);
+      expect(wrapper.find(".antd-code-highlighter-copy-btn").exists()).toBe(
+        true,
+      );
+    });
+  });
 });

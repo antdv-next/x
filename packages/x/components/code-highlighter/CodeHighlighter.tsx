@@ -47,6 +47,10 @@ export const XCodeHighlighter = defineComponent({
       type: Boolean,
       default: true,
     },
+    wrapLongLines: {
+      type: Boolean,
+      default: false,
+    },
     showLanguage: {
       type: Boolean,
       default: true,
@@ -275,6 +279,7 @@ export const XCodeHighlighter = defineComponent({
           <div
             class={[
               `${props.prefixCls}-code`,
+              props.wrapLongLines && `${props.prefixCls}-wrap`,
               contextConfig.value.classes?.code,
               props.classes?.code,
             ]}
