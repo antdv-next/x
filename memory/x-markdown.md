@@ -766,11 +766,24 @@ escaping with the standard-entity baseline).
 - **Remaining ambiguity:** an authority-only URL followed by full-width prose
   (`https://example.com（说明）`) is still kept whole by marked, and a URL that
   already contains CJK (`/路径，详情`, `/路径（详情）`) intentionally stays with
-  marked. Use `[label](URL)` for an exact boundary. This rule fixes the
-  common “ASCII URL + path + Chinese sentence” case without guessing the
-  ambiguous ones.
+  marked. Two adjacent cases are pinned by tests rather than "fixed", to match
+  marked's boundary:
+  - A trailing ASCII `.`/`!` before CJK punctuation stays inside the link:
+    `…/path.，继续` links `…/path.` and leaves `，继续` outside. The boundary
+    oracle stops at the CJK character; the shortened token is not passed
+    through marked's `_backpedal` again (the 2026-11-26 entity/`;` decision).
+  - An unmatched ASCII `)` before CJK still links the whole run:
+    `…/a)。继续` and `(see …/a)。继续` keep `)。继续` inside the link, same as
+    marked; linkify stops at `)` but it is not a CJK punctuation so the rule
+    declines. Use `[label](URL)` for an exact boundary. This rule fixes the
+    common “ASCII URL + path + Chinese sentence” case without guessing the
+    ambiguous ones.
+- **Performance:** match `token.raw` (a prefix of the inline source), not the
+  whole remaining `src`. Matching `src` rescanned the rest of the paragraph for
+  every url token and was O(N²) — about 2.7x slower on 8000 paragraphs.
 - **Covering tests:** `parser.test.ts` -> `CJK autolinks`: the reported repro,
-  `，`/`。`/`）` after an ASCII path, balanced `path_(bar)`, fuzzy `www.`, and
-  the entity-shaped `&label;` query keeping `;` inside the link while the
-  trailing prose moves outside; the existing CJK-path, IDN-host, ASCII-closer
+  `，`/`。`/`）` after an ASCII path, balanced `path_(bar)`, fuzzy `www.`, the
+  entity-shaped `&label;` query keeping `;` inside the link while the trailing
+  prose moves outside, the pinned `path.，` / `path!。` terminators and the
+  unmatched-`)` ambiguity; the existing CJK-path, IDN-host, ASCII-closer
   and wrapper cases stay unchanged.

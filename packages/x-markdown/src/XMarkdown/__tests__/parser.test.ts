@@ -91,6 +91,18 @@ describe("XMarkdown Parser (marked v16)", () => {
         "https://example.com/?tag=A&label;",
         "，继续",
       ],
+      // The boundary oracle stops at the CJK comma, so the ASCII terminator
+      // before it stays inside the link (marked's `_backpedal` is not re-run).
+      [
+        "https://example.com/path.，继续",
+        "https://example.com/path.",
+        "，继续",
+      ],
+      [
+        "https://example.com/path!。继续",
+        "https://example.com/path!",
+        "。继续",
+      ],
     ])(
       "ends an ASCII bare URL at its CJK prose boundary: %s",
       (input, text, tail) => {
@@ -103,6 +115,32 @@ describe("XMarkdown Parser (marked v16)", () => {
           text.startsWith("www.") ? `http://${text}` : text,
         );
         expect(anchor.nextSibling?.textContent).toBe(tail);
+      },
+    );
+
+    // Known ambiguity, same as marked: linkify stops at the unmatched ASCII
+    // `)`, which is not a CJK punctuation, so the whole run stays linked.
+    // Use `[label](URL)` when an exact boundary is needed.
+    it.each([
+      ["https://example.com/a)。继续", "https://example.com/a)。继续", null],
+      [
+        "(see https://example.com/a)。继续",
+        "https://example.com/a)。继续",
+        "(see ",
+      ],
+    ])(
+      "keeps an unmatched ASCII ')' before CJK prose inside the link: %s",
+      (input, text, prefix) => {
+        const anchor = parseDocument(new Parser().parse(input)).querySelector(
+          "a",
+        )!;
+
+        expect(anchor.textContent).toBe(text);
+        expect(anchor.getAttribute("href")).toBe(text);
+        expect(anchor.nextSibling).toBeNull();
+        if (prefix) {
+          expect(anchor.previousSibling?.textContent).toBe(prefix);
+        }
       },
     );
 

@@ -78,15 +78,18 @@ function trimCjkAutolinkWrapper(token: Tokens.Link, src: string): Tokens.Link {
  * stay with marked so `https://docs【测试】.example.com` is not cut at the host
  * bracket.
  */
-function trimCjkAutolinkBoundary(token: Tokens.Link, src: string): Tokens.Link {
+function trimCjkAutolinkBoundary(token: Tokens.Link): Tokens.Link {
   // `matchAtStart` is schema-only; fuzzy `www.` links need `match` + index 0.
-  const [match] = cjkLinkifier.match(src) ?? [];
+  // `token.raw` is a prefix of the source, so matching it (rather than the
+  // whole remaining inline source) is equivalent here and keeps this O(N)
+  // instead of rescanning the rest of the paragraph for every url token.
+  const [match] = cjkLinkifier.match(token.raw) ?? [];
   if (!match || match.index !== 0 || match.lastIndex >= token.raw.length) {
     return token;
   }
-  if (!CJK_PUNCTUATION.test(src.charAt(match.lastIndex))) return token;
+  if (!CJK_PUNCTUATION.test(token.raw.charAt(match.lastIndex))) return token;
 
-  const raw = src.slice(0, match.lastIndex);
+  const raw = token.raw.slice(0, match.lastIndex);
   if (!ASCII_URL.test(raw)) return token;
 
   const schemeEnd = raw.indexOf("://");
@@ -187,7 +190,6 @@ export class Parser {
             wrappedSources.get(this.lexer) === src
               ? trimCjkAutolinkWrapper(token, src)
               : token,
-            src,
           );
           bareAutolinks.add(link);
           return link;
