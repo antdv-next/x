@@ -1281,7 +1281,9 @@ describe("streaming.incremental", () => {
       // invisible anchor text nodes.
       const blank = mount(XMarkdown, { props: { content: "\n\n" } });
       await nextTick();
-      const blankRoot = blank.element as HTMLElement;
+      // The component renders a fragment (root + optional debug panel), so the
+      // wrapper is found by class rather than through the component's `element`.
+      const blankRoot = blank.find(".x-markdown").element as HTMLElement;
       expect(blankRoot.className).toBe("x-markdown");
       expect(blankRoot.querySelector("span")).toBeNull();
       expect(blankRoot.children.length).toBe(0);

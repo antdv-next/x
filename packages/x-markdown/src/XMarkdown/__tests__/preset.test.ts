@@ -98,6 +98,33 @@ describe("streaming boolean preset", () => {
     );
     expect(wrapper.find(".xmd-tail").exists()).toBe(false);
   });
+
+  it("keeps attrs, class and style on the root, with the panel next to it", async () => {
+    // The root is one node of a fragment (the debug panel is its sibling, as
+    // upstream renders it), so the attrs must be bound to it explicitly.
+    const wrapper = mount(XMarkdown, {
+      props: { content: "Hello", debug: true, className: "from-prop" },
+      attrs: {
+        class: "from-attr",
+        style: "color: red",
+        id: "probe-root",
+        "data-probe": "1",
+      },
+    });
+    await nextTick();
+    const root = wrapper.find(".x-markdown").element as HTMLElement;
+    expect(root.id).toBe("probe-root");
+    expect(root.dataset.probe).toBe("1");
+    expect(root.style.color).toBe("red");
+    expect(root.classList.contains("x-markdown")).toBe(true);
+    expect(root.classList.contains("from-prop")).toBe(true);
+    expect(root.classList.contains("from-attr")).toBe(true);
+
+    const panel = wrapper.find(".xmd-debug-panel").element as HTMLElement;
+    expect(root.contains(panel)).toBe(false);
+    expect(root.nextElementSibling).toBe(panel);
+    expect(root.textContent).toBe("Hello");
+  });
 });
 
 describe("resolveStreaming", () => {

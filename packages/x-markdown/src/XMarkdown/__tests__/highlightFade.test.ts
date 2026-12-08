@@ -288,6 +288,36 @@ describe("XMarkdown highlight fade", () => {
     expect(fadingText()).toBe(" world");
   });
 
+  it("keeps the debug panel out of the fade range", async () => {
+    installApi();
+    const wrapper = render({
+      content: "Hello",
+      debug: true,
+      streaming: highlightStreaming(true),
+    });
+    await flush();
+    const root = document.querySelector(".x-markdown") as HTMLElement;
+    const panel = document.querySelector(".xmd-debug-panel") as HTMLElement;
+    expect(panel).not.toBeNull();
+    // Rendered next to the root, as upstream does: the engine diffs everything
+    // inside the root, so the panel's own labels would fade in with it.
+    expect(panel.closest(".x-markdown")).toBeNull();
+    expect(root.textContent).toBe("Hello");
+    expect(fadingText()).toBe("Hello");
+    advance(300);
+    expect(fadingText()).toBe("");
+
+    // The panel's own updates (fps/memory, once a second) are not streaming
+    // text: only what the root gained may fade in.
+    advance(1000);
+    await wrapper.setProps({
+      content: "Hello world",
+      streaming: highlightStreaming(true),
+    });
+    await flush();
+    expect(fadingText()).toBe(" world");
+  });
+
   it("does not fade text in again when the markdown structure changes", async () => {
     installApi();
     const wrapper = render({

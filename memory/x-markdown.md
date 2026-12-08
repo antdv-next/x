@@ -543,6 +543,15 @@ review that reports them is reporting upstream's behaviour.
     reading root text: `element.textContent` already excludes comments, but a
     top-level comment node's own `textContent` is its data and would corrupt
     offsets.
+  - `<DebugPanel v-if="debug" />` is a **sibling** of the root, as in upstream
+    (`<><div ref={rootRef}>…</div>{debug ? <DebugPanel /> : null}</>`). The root
+    is therefore one node of a fragment: `index.vue` sets
+    `inheritAttrs: false` and binds `v-bind="$attrs"` on the root `div` so
+    `class` / `style` / `id` / listeners keep landing there. Inside the root the
+    engine would diff the panel's labels too and repaint them on every
+    FPS/memory update. Consequence for tests: `wrapper.element` is the parent
+    for a fragment root, so read the wrapper through `wrapper.find(".x-markdown")`
+    or `getRootNodes()`.
 - **Testing:** jsdom has no `CSS.highlights` / `Highlight`; mock `CSS`,
   `Highlight`, `CSS.supports`, `matchMedia` and `requestAnimationFrame` as in
   `__tests__/highlightFade.test.ts` (40 cases). A re-created root/section must

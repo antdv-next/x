@@ -19,6 +19,10 @@ import { Parser } from "./core/Parser";
 import { VueRenderer } from "./core/VueRenderer";
 import { resolveStreaming } from "./utils/streaming";
 
+// The debug panel renders next to the root, not inside it (upstream returns a
+// fragment too), so the root's attrs are inherited explicitly below.
+defineOptions({ inheritAttrs: false });
+
 const props = withDefaults(defineProps<XMarkdownProps>(), {
   content: "",
   components: () => ({}),
@@ -61,7 +65,7 @@ const parser = shallowRef(
 
 // An empty output renders nothing at all (no root wrapper, no debug panel),
 // matching upstream's early `if (!output) return null`; the template guards
-// the wrapper with `v-if="processedContent"`.
+// both with `v-if="processedContent"`.
 const { output: processedContent, sections } = useStreamingCore(
   pacedContent,
   streamingResolved,
@@ -262,6 +266,7 @@ watch(
   <div
     v-if="processedContent"
     ref="markdownRoot"
+    v-bind="$attrs"
     :class="['x-markdown', className]"
     :style="style"
   >
@@ -277,6 +282,11 @@ watch(
       />
     </template>
     <VNodeRenderer v-else :node="vNode" />
-    <DebugPanel v-if="debug" />
   </div>
+  <!--
+    Outside the root, as upstream renders it: the highlight engine diffs the
+    root's whole text, so inside it the panel's labels would fade in and every
+    FPS/memory update would repaint over the following labels.
+  -->
+  <DebugPanel v-if="processedContent && debug" />
 </template>
