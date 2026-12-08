@@ -194,7 +194,7 @@ const runStream = () => {
               <Switch
                 size="small"
                 v-model:checked="animateInsideComponents"
-                :disabled="!enableAnimation"
+                :disabled="!enableAnimation || engine !== 'dom'"
               />
             </Flex>
             <Flex
