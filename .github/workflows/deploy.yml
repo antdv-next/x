@@ -7,9 +7,7 @@ on:
 
 concurrency:
   group: deploy-x-main
-  # Never cancel a deploy mid-flight: the CN job's switch step empties the live
-  # `index` dir before moving the new build in, so a cancelled run can leave
-  # that server serving nothing.
+  # Let a running deploy finish; the next push deploys right after it.
   cancel-in-progress: false
 
 permissions:
@@ -47,16 +45,24 @@ jobs:
           name: site-dist
           path: dist
 
-  # x.antdv-next.com is a static website in 1Panel, deployed through the
-  # panel's API (https://github.com/aibayanyu20/deploy-1panel): each deploy is a
-  # new release directory and the site switches to it in one step, so a
-  # cancelled run never leaves it half-served. Settings live in the
-  # `production` environment: secrets ONEPANEL_BASE_URL, ONEPANEL_API_KEY;
+  # x.antdv-next.com and x.antdv-next.cn are static websites in 1Panel,
+  # deployed through the panel's API (https://github.com/aibayanyu20/deploy-1panel):
+  # each deploy is a new release directory and the site switches to it in one
+  # step, so a cancelled run never leaves it half-served. Each server is a
+  # GitHub Environment with the same names: `production` (.com) and
+  # `production-cn` (.cn) hold secrets ONEPANEL_BASE_URL, ONEPANEL_API_KEY and
   # variables ONEPANEL_SITE, ONEPANEL_SIGNATURE, ONEPANEL_VERIFY_URL.
   deploy:
     needs: build
 
-    environment: production
+    strategy:
+      fail-fast: false
+      matrix:
+        environment: [production, production-cn]
+
+    name: deploy (${{ matrix.environment }})
+
+    environment: ${{ matrix.environment }}
 
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -84,63 +90,4 @@ jobs:
           verify-url: ${{ vars.ONEPANEL_VERIFY_URL }}
           dir: dist
           keep: 5
-          target: production
-
-  deploy-cn:
-    needs: build
-
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-
-    permissions:
-      contents: read
-      actions: read
-
-    steps:
-      - name: Download site artifact
-        uses: actions/download-artifact@v8
-        with:
-          name: site-dist
-          path: dist
-
-      - name: Inspect downloaded site artifact
-        run: ls -R dist
-
-      - name: Scp dir to CN server
-        uses: appleboy/scp-action@ff85246acaad7bdce478db94a363cd2bf7c90345 # v1
-        with:
-          host: ${{ secrets.DEPLOY_HOST_CN }}
-          username: ${{ secrets.DEPLOY_USERNAME_CN }}
-          password: ${{ secrets.DEPLOY_PASSWORD_CN }}
-          port: ${{ secrets.DEPLOY_PORT_CN }}
-          source: dist
-          target: ${{ secrets.DEPLOY_TARGET_PATH_CN }}
-
-      - name: Switch current site on CN server
-        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
-        with:
-          host: ${{ secrets.DEPLOY_HOST_CN }}
-          username: ${{ secrets.DEPLOY_USERNAME_CN }}
-          password: ${{ secrets.DEPLOY_PASSWORD_CN }}
-          port: ${{ secrets.DEPLOY_PORT_CN }}
-          script: |
-            set -eu
-            TARGET="${{ secrets.DEPLOY_TARGET_PATH_CN }}"
-
-            mkdir -p "$TARGET/index" "$TARGET/index.bak"
-
-            if [ -d "$TARGET/index" ] && [ -n "$(find "$TARGET/index" -mindepth 1 -maxdepth 1 2>/dev/null)" ]; then
-              find "$TARGET/index.bak" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
-              find "$TARGET/index" -mindepth 1 -maxdepth 1 -exec mv {} "$TARGET/index.bak"/ \;
-            fi
-
-            if [ ! -d "$TARGET/dist" ] || [ -z "$(find "$TARGET/dist" -mindepth 1 -maxdepth 1 2>/dev/null)" ]; then
-              echo "No dist files uploaded; abort."
-              exit 1
-            fi
-
-            find "$TARGET/index" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
-            find "$TARGET/dist" -mindepth 1 -maxdepth 1 -exec mv {} "$TARGET/index"/ \;
-
-      - name: Deployment completed on CN server
-        run: echo "Deployment to CN server completed successfully."
+          target: ${{ matrix.environment }}
