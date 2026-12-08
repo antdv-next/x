@@ -130,6 +130,13 @@ const flush = async () => {
   await nextTick();
 };
 
+/**
+ * The `.x-markdown` root itself. The component renders a fragment (the root
+ * plus the optional debug panel), so a wrapper's `element` is the parent.
+ */
+const markdownRoot = (wrapper: VueWrapper) =>
+  wrapper.find(".x-markdown").element as HTMLElement;
+
 let wrappers: VueWrapper[] = [];
 const render = (props: Record<string, unknown>) => {
   const wrapper = mount(XMarkdown, { props, attachTo: document.body });
@@ -273,7 +280,7 @@ describe("XMarkdown highlight fade", () => {
       streaming: highlightStreaming(true),
     });
     await flush();
-    const element = wrapper.element as HTMLElement;
+    const element = markdownRoot(wrapper);
     expect(hasDomFade(element)).toBe(false);
     expect(element.querySelector("p")?.innerHTML).toBe("Hello");
     expect(fadingText()).toBe("Hello");
@@ -332,7 +339,7 @@ describe("XMarkdown highlight fade", () => {
       streaming: highlightStreaming(true),
     });
     await flush();
-    expect(wrapper.element.querySelector("h1")).not.toBeNull();
+    expect(markdownRoot(wrapper).querySelector("h1")).not.toBeNull();
     expect(fadingText()).toBe("ld");
   });
 
@@ -360,7 +367,10 @@ describe("XMarkdown highlight fade", () => {
         advance(300);
         await wrapper.setProps({ content: full.slice(0, i), streaming });
         await flush();
-        const next = (wrapper.element.textContent ?? "").replace(/\n/g, "");
+        const next = (markdownRoot(wrapper).textContent ?? "").replace(
+          /\n/g,
+          "",
+        );
         // Only the changed middle may fade; the unchanged prefix and suffix
         // never do.
         let prefix = 0;
@@ -416,7 +426,7 @@ describe("XMarkdown highlight fade", () => {
       streaming: highlightStreaming(true),
     });
     await flush();
-    expect(wrapper.element.textContent?.trim()).toBe("Hello");
+    expect(markdownRoot(wrapper).textContent?.trim()).toBe("Hello");
     expect(fadingText()).toBe("");
   });
 
@@ -445,7 +455,7 @@ describe("XMarkdown highlight fade", () => {
       streaming: highlightStreaming(true),
     });
     await flush();
-    expect(hasDomFade(wrapper.element)).toBe(false);
+    expect(hasDomFade(markdownRoot(wrapper))).toBe(false);
     expect(fadingText()).toBe("");
     delete scope.matchMedia;
   });
@@ -458,29 +468,29 @@ describe("XMarkdown highlight fade", () => {
       streaming: highlightStreaming(true),
     });
     await flush();
-    expect(wrapper.element.textContent?.trim()).toBe("Hello");
+    expect(markdownRoot(wrapper).textContent?.trim()).toBe("Hello");
 
     await wrapper.setProps({
       content: "Hello world",
       streaming: highlightStreaming(true),
     });
     await flush();
-    expect(hasDomFade(wrapper.element)).toBe(true);
-    expect(wrapper.element.textContent?.trim()).toBe("Hello world");
+    expect(hasDomFade(markdownRoot(wrapper))).toBe(true);
+    expect(markdownRoot(wrapper).textContent?.trim()).toBe("Hello world");
   });
 
   it("takes over text already shown by the DOM engine without fading it again", async () => {
     installApi();
     const dom: StreamingOption = { hasNextChunk: true, enableAnimation: true };
     const wrapper = render({ content: "Hello", streaming: dom });
-    expect(hasDomFade(wrapper.element)).toBe(true);
+    expect(hasDomFade(markdownRoot(wrapper))).toBe(true);
 
     await wrapper.setProps({
       content: "Hello",
       streaming: highlightStreaming(true),
     });
     await flush();
-    expect(hasDomFade(wrapper.element)).toBe(false);
+    expect(hasDomFade(markdownRoot(wrapper))).toBe(false);
     expect(fadingText()).toBe("");
 
     await wrapper.setProps({
@@ -642,8 +652,8 @@ describe("XMarkdown highlight fade", () => {
     });
     await flush();
     expect(window.cancelAnimationFrame).toHaveBeenCalled();
-    expect(hasDomFade(wrapper.element)).toBe(true);
-    expect(wrapper.element.textContent?.trim()).toBe("Hello world");
+    expect(hasDomFade(markdownRoot(wrapper))).toBe(true);
+    expect(markdownRoot(wrapper).textContent?.trim()).toBe("Hello world");
   });
 
   it("reuses the controller when the stream resumes before it is released", async () => {
@@ -699,7 +709,7 @@ describe("XMarkdown highlight fade", () => {
         streaming: highlightStreaming(true),
       });
       await flush();
-      expect(wrapper.element.textContent?.trim()).toBe("Hello");
+      expect(markdownRoot(wrapper).textContent?.trim()).toBe("Hello");
       expect(fadingText()).toBe("");
     } finally {
       window.MutationObserver = savedObserver;
