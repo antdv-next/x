@@ -129,8 +129,12 @@ const tokenRecognizerMap: Partial<Record<StreamCacheTokenType, Recognizer>> = {
         // whose label is "x". Decide by what follows "]" — not by end-of-buffer, which
         // during streaming would settle "[x]" before its "(" arrives.
         if (/^\[[ xX]\]\s/.test(rest)) return false; // settled task marker -> commit as text
-        if (/\]\(/.test(rest)) return false; // link confirmed ("](" present) -> hand over
-        return true; // still ambiguous ("[", "[x]", "[label") -> keep pending
+        if (/^\[[^\]\r\n]{0,1000}\]\(/.test(rest)) return false; // link confirmed -> hand over
+        // Still ambiguous only while it can become a single-line link label
+        // ("[", "[label", "[x]"). Text after the "]", or a line break, settles
+        // it as list text — without this bound a `- [注] …` item would hold the
+        // rest of the stream pending (upstream #1995 has that bug).
+        return /^\[[^\]\r\n]{0,1000}\]?$/.test(rest);
       }
       return false;
     },
@@ -143,10 +147,10 @@ const tokenRecognizerMap: Partial<Record<StreamCacheTokenType, Recognizer>> = {
       const rest = pending.slice(listPrefix.length);
       if (rest.startsWith("`")) return listPrefix; // inline code
       if (rest.startsWith("![")) return listPrefix; // image
-      // link: "](" present and not a settled GFM task marker
+      // link: a single-line label confirmed by "](", and not a settled GFM task marker
       if (
         rest.startsWith("[") &&
-        /\]\(/.test(rest) &&
+        /^\[[^\]\r\n]{0,1000}\]\(/.test(rest) &&
         !/^\[[ xX]\]\s/.test(rest)
       ) {
         return listPrefix;

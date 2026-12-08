@@ -575,6 +575,30 @@ describe("useStreaming inline construct right after a list marker", () => {
     });
   });
 
+  describe("does not hold the rest of the stream pending", () => {
+    // A link label after a list marker is bounded: text after the "]" — or a line
+    // break — settles the item as plain list text. Upstream #1995 keeps such a
+    // list token, and everything after it, pending until the stream ends.
+    it("label-like text after a marker renders during the stream", async () => {
+      expect(await streamOnce("- [注] 第一点\n- 第二点\n\n后续段落")).toBe(
+        "- [注] 第一点\n- 第二点\n\n后续段落",
+      );
+    });
+
+    it("a line break settles the item", async () => {
+      expect(await streamOnce("- [WIP] 计划\n\n正文")).toBe(
+        "- [WIP] 计划\n\n正文",
+      );
+    });
+
+    it("still holds a label that can become a link", async () => {
+      expect(await streamOnce("- [注")).toBe("");
+      expect(await streamOnce("- [注]")).toBe("");
+      // …and settles once the char after "]" is not "("
+      expect(await streamOnce("- [注] ")).toBe("- [注] ");
+    });
+  });
+
   describe("no regression", () => {
     it("plain list item", async () => {
       expect(await streamOnce("- plain text")).toBe("- plain text");
