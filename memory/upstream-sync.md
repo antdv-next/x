@@ -384,3 +384,53 @@ having been open ~40 days; the fixes are wanted downstream regardless.
   the merge commit against our `configureCjkAutolinks()` / `CJK_AUTOLINK_BOUNDARY`
   implementation instead of applying the PR head, because the behaviour already
   exists downstream.
+
+## 2026-12-08: 2.10.0 sync continued (`da08db1..e2afa74`) - #2089/#2023/#1995/#1974/#2003/#2091 ported; #2087/#2088/#2028/#2029/#2094/#deps N/A
+
+- Range verification: GitHub `compare/da08db1...e2afa74` returns `ahead_by: 45`.
+  Every commit in it is merged (no open PRs in range, per the 2026-10-19
+  policy). Upstream HEAD is `e2afa74` (merge of #2094, 2026-12-08); the latest
+  upstream tag is still `2.10.0` (`da08db1`), so the tag does not move.
+- Merged PRs in range and their outcome:
+
+  | PR                                                 | Outcome                                                                            |
+  | -------------------------------------------------- | ---------------------------------------------------------------------------------- |
+  | [#2089](https://github.com/ant-design/x/pull/2089) | ported - downstream #284 (`d759010`), `animationConfig.engine: 'highlight'`        |
+  | [#2023](https://github.com/ant-design/x/pull/2023) | ported - downstream #285 (`c8607f8`), `marked` 16 -> 18                            |
+  | [#1995](https://github.com/ant-design/x/pull/1995) | ported - downstream #286 (`ca7248d`), inline construct after a list marker         |
+  | [#1974](https://github.com/ant-design/x/pull/1974) | ported - downstream #287 (`88303cb`), `animateInsideComponents`                    |
+  | [#2003](https://github.com/ant-design/x/pull/2003) | ported (partial) - downstream #288 (`e8cb8ea`), `wrapLongLines` only               |
+  | [#2091](https://github.com/ant-design/x/pull/2091) | ported earlier - downstream #283 (`524d8b7`), Mermaid staging element              |
+  | [#2087](https://github.com/ant-design/x/pull/2087) | not applicable - downstream never overrides marked's `text` renderer               |
+  | [#2029](https://github.com/ant-design/x/pull/2029) | not applicable - `suppressErrorRendering: true` already downstream (`e17bf0d`)     |
+  | [#2028](https://github.com/ant-design/x/pull/2028) | not applicable - upstream loads Prism grammars, downstream uses Shiki              |
+  | [#2088](https://github.com/ant-design/x/pull/2088) | not applicable - React cssinjs / antd 6.7 alignment, downstream is antdv-next      |
+  | [#2094](https://github.com/ant-design/x/pull/2094) | not applicable - root `LICENSE` and `packages/x-card/LICENSE` already present      |
+  | #1892 / #2002 / #2090                              | not applicable - GitHub Actions version bumps, downstream runs its own CI          |
+  | #1882 / #2096                                      | not applicable - React dev dependencies (copy-to-clipboard, intersection-observer) |
+
+- **#2087 is structurally N/A.** Upstream's custom `text` renderer exists only to
+  inject `<xmd-tail>`; it forgot to escape the text token and #2087 fixes that.
+  Downstream injects the marker into the rendered HTML string
+  (`Parser.injectTailMarker`) and never overrides `text`, so marked's own
+  escaping applies: `a < b & c` renders `a &lt; b &amp; c`, and with `injectTail`
+  the marker lands outside the escaped run. Verified before recording N/A.
+- **Deliberate downstream divergences in this batch** (each recorded in
+  `x-markdown.md` with its own entry; do not "align" them back):
+  - #1995: the list token stays pending only while the label can still become a
+    link (bounded, single line). Upstream keeps `- [注] 第一点` pending until the
+    stream ends.
+  - #1995 follow-up, downstream-only (#289): the same rule for a bare `[label]`
+    in prose, which upstream still hides behind a placeholder.
+  - #2089: the debug panel is a sibling of the fade root (upstream's fragment
+    shape), so `wrapper.element` is the fragment's parent in tests.
+  - #2003: only `wrapLongLines` (no `showLineNumber` alias, no `highlightProps`);
+    `wrapLongLines` hides the line-number gutter because its rows cannot follow
+    a soft-wrapped line.
+- Branch layout: one `sync/ant-design-x-<pr>` branch per upstream PR, all
+  squash-merged into `main`. The branches still exist on `origin` but are not
+  ancestors of `main` (squash merges), so `merge-base --is-ancestor` will report
+  them unmerged - do not re-port from them.
+- Verification at the merge point: `vp test run` 74 files / 1261 tests, then
+  1266 after #289; `vp check` 0 errors / 9 warnings (baseline unchanged);
+  `vp run type-check` clean; every PR's CI green before merge.
