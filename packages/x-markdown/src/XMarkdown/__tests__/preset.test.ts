@@ -34,6 +34,23 @@ describe("streaming boolean preset", () => {
     expect(withTail.find(".xmd-tail")?.text()).toBe("▋");
   });
 
+  it("keeps the renderer's component props off the tail element", async () => {
+    // Every custom component, `xmd-tail` included, is handed `streamStatus` /
+    // `domNode`; the built-in cursor is decoration, so they must not reach the
+    // DOM as `streamstatus="done" domnode="[object HTMLElement]"`.
+    const wrapper = mount(XMarkdown, {
+      props: {
+        content: "a **b",
+        streaming: { hasNextChunk: true, tail: true },
+      },
+    });
+    await nextTick();
+    const tail = wrapper.find(".xmd-tail");
+    expect(tail.exists()).toBe(true);
+    expect(Object.keys(tail.attributes()).sort()).toEqual(["class"]);
+    expect(tail.text()).toBe("▋");
+  });
+
   it("streaming={false} renders the final content at once, like no streaming at all", async () => {
     const wrapper = mount(XMarkdown, {
       props: { content: "a **b", streaming: false },

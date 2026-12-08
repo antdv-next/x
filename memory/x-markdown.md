@@ -581,6 +581,25 @@ review that reports them is reporting upstream's behaviour.
   right after a list marker" (task markers, single-char labels, and the
   "does not hold the rest of the stream pending" block with both repro inputs).
 
+### 2026-12-08: a closed link label settles once prose follows it
+
+- **What:** `[label]` stays pending only while it can still become
+  `[label](dest)`: nothing after the `]`, or a `(` directly after it. Text after
+  the `]` — `[1] citation`, `see [^1] note`, `it [works] fine`, `![a] b` —
+  commits as text, so the rest of the line renders during the stream.
+- **Divergence:** upstream's `STREAM_INCOMPLETE_REGEX.link[1]` / `image[1]` are
+  `\]\(*`, i.e. zero `(` allowed, so the rest of the line stayed pending and
+  disappeared until `hasNextChunk` turned false. Not a regression from
+  #1995/#2023 — those patterns shipped with the original #2061 port, so it is a
+  pre-existing hole this entry closes deliberately.
+- **Decision:** three patterns per token — open label (`[label`), closed label at
+  the buffer's end (`[label]`, the next char decides), confirmed destination
+  (`[label](dest`, unfinished). Same rule as the list marker's handover above,
+  and the same 1000-char / no-newline bound.
+- **Covering test:** `useStreaming.test.ts` → "useStreaming a closed link label
+  in prose" (prose after the label renders; `[label]` / `![alt]` still pending;
+  handover to the placeholder once `(` arrives).
+
 ## 4. Link and paragraph renderer output
 
 **Files:** `packages/x-markdown/src/XMarkdown/core/Parser.ts`
