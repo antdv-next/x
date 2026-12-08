@@ -50,6 +50,8 @@ setupCodeHighlighter({
 
 <demo src="./demo/line-numbers.vue">行号控制</demo>
 
+<demo src="./demo/wrap-long-lines.vue">自动换行</demo>
+
 <demo src="./demo/copyable.vue">复制功能</demo>
 
 <demo src="./demo/custom-header.vue">自定义 Header</demo>

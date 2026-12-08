@@ -50,6 +50,8 @@ setupCodeHighlighter({
 
 <demo src="./demo/line-numbers.vue">Line Numbers</demo>
 
+<demo src="./demo/wrap-long-lines.vue">Wrapping Long Lines</demo>
+
 <demo src="./demo/copyable.vue">Copy Functionality</demo>
 
 <demo src="./demo/custom-header.vue">Custom Header</demo>
