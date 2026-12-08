@@ -7,7 +7,7 @@ function parseDocument(html: string): Document {
   return new DOMParser().parseFromString(html, "text/html");
 }
 
-describe("XMarkdown Parser (marked v16)", () => {
+describe("XMarkdown Parser (marked v18)", () => {
   it("renders paragraph with inline formatting and link attributes", () => {
     const parser = new Parser();
     const html = parser.parse('Hello *world* [link](https://x.com "T") end');
@@ -187,7 +187,15 @@ describe("XMarkdown Parser (marked v16)", () => {
     );
 
     it("keeps marked's www prefix and honors the GFM option", () => {
-      const input = "（www.example.com/路径），继续";
+      // GFM's extended autolink rule requires a `www.` run to be preceded by
+      // the start of the line, whitespace or one of `*_~(`. marked 18 follows
+      // it, so a full-width `（` no longer starts an autolink (marked 16
+      // linked the whole run, prose included).
+      expect(new Parser().parse("（www.example.com/路径），继续")).toBe(
+        "<p>（www.example.com/路径），继续</p>",
+      );
+
+      const input = "看 www.example.com/路径 后面";
       const doc = parseDocument(new Parser().parse(input));
 
       expect(doc.querySelector("a")?.getAttribute("href")).toBe(
@@ -254,6 +262,26 @@ describe("XMarkdown Parser (marked v16)", () => {
       ).toBe(
         '<p><strong>百度</strong>（<a href="http://www.baidu.c" target="_blank" rel="noopener noreferrer">http://www.baidu.c</a>），接着后面的内容</p>',
       );
+    });
+  });
+
+  describe("GFM strikethrough", () => {
+    // marked 16 accepted any `~` run as the closer, so the leading tilde of
+    // `~123 foo bar (~123)` paired with the tilde inside the parentheses and
+    // rendered `<del>123 foo bar (</del>123)`. marked 18 requires a
+    // right-flanking closer, so the whole run stays text.
+    it("leaves a single-tilde run without a right-flanking closer as text", () => {
+      const html = new Parser().parse("~123 foo bar (~123)");
+
+      expect(html).toBe("<p>~123 foo bar (~123)</p>");
+      expect(parseDocument(html).querySelector("del")).toBeNull();
+    });
+
+    it("still renders a single-tilde run with a right-flanking closer as del", () => {
+      const html = new Parser().parse("~del~");
+
+      expect(html).toBe("<p><del>del</del></p>");
+      expect(parseDocument(html).querySelector("del")?.textContent).toBe("del");
     });
   });
 
