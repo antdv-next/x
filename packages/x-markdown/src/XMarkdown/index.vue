@@ -8,12 +8,20 @@ import type { XMarkdownProps } from "./interface";
 import DebugPanel from "./components/DebugPanel.vue";
 import Section from "./components/Section.vue";
 import TailIndicator from "./components/TailIndicator.vue";
+import {
+  useHighlightFade,
+  useHighlightFadeSupported,
+} from "./composables/useHighlightFade";
 import { useStreamingCore } from "./composables/useStreaming";
 import { useTail } from "./composables/useTail";
 import { useTypewriter } from "./composables/useTypewriter";
 import { Parser } from "./core/Parser";
 import { VueRenderer } from "./core/VueRenderer";
 import { resolveStreaming } from "./utils/streaming";
+
+// The debug panel renders next to the root, not inside it (upstream returns a
+// fragment too), so the root's attrs are inherited explicitly below.
+defineOptions({ inheritAttrs: false });
 
 const props = withDefaults(defineProps<XMarkdownProps>(), {
   content: "",
@@ -57,7 +65,7 @@ const parser = shallowRef(
 
 // An empty output renders nothing at all (no root wrapper, no debug panel),
 // matching upstream's early `if (!output) return null`; the template guards
-// the wrapper with `v-if="processedContent"`.
+// both with `v-if="processedContent"`.
 const { output: processedContent, sections } = useStreamingCore(
   pacedContent,
   streamingResolved,
@@ -65,6 +73,34 @@ const { output: processedContent, sections } = useStreamingCore(
   markdown => parser.value.lex(markdown),
 );
 const { tailContent, tailComponent, showTail } = useTail(streamingResolved);
+
+const animationConfig = computed(
+  () => streamingResolved.value?.animationConfig,
+);
+const markdownRoot = ref<HTMLElement | null>(null);
+// `engine: 'highlight'` fades text in on the root without touching the DOM;
+// where the API is missing (or broke at runtime) the DOM fade takes over.
+const highlightFadeSupported = useHighlightFadeSupported();
+const highlightFade = computed(
+  () =>
+    (streamingResolved.value?.enableAnimation ?? true) &&
+    animationConfig.value?.engine === "highlight" &&
+    highlightFadeSupported.value,
+);
+// The DOM engine re-wraps text that is already on screen when the markdown
+// structure changes, restarting its fade, so it stands down while the
+// highlight engine runs.
+const domAnimation = computed(
+  () =>
+    (streamingResolved.value?.enableAnimation ?? true) && !highlightFade.value,
+);
+useHighlightFade(
+  markdownRoot,
+  computed(() => !!processedContent.value),
+  highlightFade,
+  hasNextChunkRef,
+  computed(() => animationConfig.value?.fadeDuration ?? 200),
+);
 
 // One stable bridge component: its render reads the current tail config, so
 // the `xmd-tail` node is patched in place when the tail content or component
@@ -110,7 +146,7 @@ const renderer = shallowRef(
   new VueRenderer({
     components: mergedComponents.value,
     componentsProps: props.componentsProps,
-    enableAnimation: streamingResolved.value?.enableAnimation ?? true,
+    enableAnimation: domAnimation.value,
     animationConfig: streamingResolved.value?.animationConfig,
   }),
 );
@@ -208,7 +244,7 @@ watch(
 // in-place mutation of a reactive animationConfig.
 watch(
   [
-    () => streamingResolved.value?.enableAnimation,
+    () => domAnimation.value,
     () => streamingResolved.value?.animationConfig?.fadeDuration,
     () => streamingResolved.value?.animationConfig?.easing,
     () => streamingResolved.value?.animationConfig?.splitBy,
@@ -218,7 +254,7 @@ watch(
   () => {
     const animationConfig = streamingResolved.value?.animationConfig;
     renderer.value.setOptions({
-      enableAnimation: streamingResolved.value?.enableAnimation ?? true,
+      enableAnimation: domAnimation.value,
       animationConfig: animationConfig ? { ...animationConfig } : undefined,
     });
     bumpOptionsVersion();
@@ -229,6 +265,8 @@ watch(
 <template>
   <div
     v-if="processedContent"
+    ref="markdownRoot"
+    v-bind="$attrs"
     :class="['x-markdown', className]"
     :style="style"
   >
@@ -244,6 +282,11 @@ watch(
       />
     </template>
     <VNodeRenderer v-else :node="vNode" />
-    <DebugPanel v-if="debug" />
   </div>
+  <!--
+    Outside the root, as upstream renders it: the highlight engine diffs the
+    root's whole text, so inside it the panel's labels would fade in and every
+    FPS/memory update would repaint over the following labels.
+  -->
+  <DebugPanel v-if="processedContent && debug" />
 </template>

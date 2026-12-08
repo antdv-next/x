@@ -521,6 +521,44 @@ review that reports them is reporting upstream's behaviour.
   reconsidering the `components` / `componentsProps` stability convention that
   replaced it.
 
+### 2026-12-08: highlight fade engine port (`ant-design/x#2089`)
+
+- **What:** `animationConfig.engine: "dom" | "highlight"` (default `dom`).
+  `highlight` diffs the root's text by common prefix/suffix and paints only the
+  changed ranges through the CSS Custom Highlight API; the DOM fade stands down
+  while it runs. Missing API / runtime failure / `prefers-reduced-motion` falls
+  back to `dom`. Module `animation/highlightFade.ts` is framework-agnostic;
+  `composables/useHighlightFade.ts` is the Vue lifecycle port.
+- **Vue mapping that must be kept:**
+  - `useSyncExternalStore` -> `shallowRef(isHighlightFadeSupported())` plus
+    store subscribe/unsubscribe. During hydration the first client render must
+    keep the DOM-fade markup (server snapshot is `false`); the switch happens in
+    `nextTick` after mount, using `getCurrentInstance()?.vnode.el` to detect
+    hydration. Without this Vue reports a hydration node mismatch.
+  - All upstream baseline rules: content rendered before activation is taken
+    over as-is; a stopped stream's text is visible; a resumed stream fades only
+    the delta. Controllers are disposed when `mounted`/`active` changes, not
+    only when going inactive.
+  - Top-level `v-if` comment placeholders (`<!--v-if-->`) are skipped when
+    reading root text: `element.textContent` already excludes comments, but a
+    top-level comment node's own `textContent` is its data and would corrupt
+    offsets.
+  - `<DebugPanel v-if="debug" />` is a **sibling** of the root, as in upstream
+    (`<><div ref={rootRef}>…</div>{debug ? <DebugPanel /> : null}</>`). The root
+    is therefore one node of a fragment: `index.vue` sets
+    `inheritAttrs: false` and binds `v-bind="$attrs"` on the root `div` so
+    `class` / `style` / `id` / listeners keep landing there. Inside the root the
+    engine would diff the panel's labels too and repaint them on every
+    FPS/memory update. Consequence for tests: `wrapper.element` is the parent
+    for a fragment root, so read the wrapper through `wrapper.find(".x-markdown")`
+    or `getRootNodes()`.
+- **Testing:** jsdom has no `CSS.highlights` / `Highlight`; mock `CSS`,
+  `Highlight`, `CSS.supports`, `matchMedia` and `requestAnimationFrame` as in
+  `__tests__/highlightFade.test.ts` (40 cases). A re-created root/section must
+  not reuse a stale controller.
+- **API:** `useHighlightFade` / `highlightFade` stay internal (not exported
+  from `composables/index.ts` or the package barrel), matching upstream.
+
 ## 4. Link and paragraph renderer output
 
 **Files:** `packages/x-markdown/src/XMarkdown/core/Parser.ts`

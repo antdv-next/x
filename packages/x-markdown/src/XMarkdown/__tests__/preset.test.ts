@@ -1,4 +1,4 @@
-import { mount } from "@vue/test-utils";
+import { mount, type VueWrapper } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
 import { defineComponent, effectScope, h, nextTick, onMounted, ref } from "vue";
 
@@ -6,6 +6,13 @@ import { useStreaming } from "../composables/useStreaming";
 import { VueRenderer } from "../core/VueRenderer";
 import XMarkdown from "../index.vue";
 import { resolveStreaming } from "../utils/streaming";
+
+/**
+ * The `.x-markdown` root itself. The component renders a fragment (the root
+ * plus the optional debug panel), so a wrapper's `element` is the parent.
+ */
+const rootOf = (wrapper: VueWrapper) =>
+  wrapper.find(".x-markdown").element as HTMLElement;
 
 describe("streaming boolean preset", () => {
   it("streaming={true} streams with completion and sections, without a tail cursor", async () => {
@@ -33,10 +40,8 @@ describe("streaming boolean preset", () => {
     });
     const plain = mount(XMarkdown, { props: { content: "a **b" } });
     await nextTick();
-    expect((wrapper.element as HTMLElement).innerHTML).toBe(
-      (plain.element as HTMLElement).innerHTML,
-    );
-    expect((wrapper.element as HTMLElement).innerHTML).toContain("a **b");
+    expect(rootOf(wrapper).innerHTML).toBe(rootOf(plain).innerHTML);
+    expect(rootOf(wrapper).innerHTML).toContain("a **b");
     expect(wrapper.find(".xmd-tail").exists()).toBe(false);
   });
 
@@ -68,9 +73,7 @@ describe("streaming boolean preset", () => {
       props: { content: doc, components },
     });
     await nextTick();
-    expect((wrapper.element as HTMLElement).textContent).toBe(
-      (plain.element as HTMLElement).textContent,
-    );
+    expect(rootOf(wrapper).textContent).toBe(rootOf(plain).textContent);
   });
 
   it("is accepted by the public useStreaming composable as well", async () => {
@@ -93,10 +96,35 @@ describe("streaming boolean preset", () => {
     });
     await nextTick();
     // Placeholder mode by default: the open emphasis is held back.
-    expect((wrapper.element as HTMLElement).innerHTML).not.toContain(
-      "<strong>",
-    );
+    expect(rootOf(wrapper).innerHTML).not.toContain("<strong>");
     expect(wrapper.find(".xmd-tail").exists()).toBe(false);
+  });
+
+  it("keeps attrs, class and style on the root, with the panel next to it", async () => {
+    // The root is one node of a fragment (the debug panel is its sibling, as
+    // upstream renders it), so the attrs must be bound to it explicitly.
+    const wrapper = mount(XMarkdown, {
+      props: { content: "Hello", debug: true, className: "from-prop" },
+      attrs: {
+        class: "from-attr",
+        style: "color: red",
+        id: "probe-root",
+        "data-probe": "1",
+      },
+    });
+    await nextTick();
+    const root = wrapper.find(".x-markdown").element as HTMLElement;
+    expect(root.id).toBe("probe-root");
+    expect(root.dataset.probe).toBe("1");
+    expect(root.style.color).toBe("red");
+    expect(root.classList.contains("x-markdown")).toBe(true);
+    expect(root.classList.contains("from-prop")).toBe(true);
+    expect(root.classList.contains("from-attr")).toBe(true);
+
+    const panel = wrapper.find(".xmd-debug-panel").element as HTMLElement;
+    expect(root.contains(panel)).toBe(false);
+    expect(root.nextElementSibling).toBe(panel);
+    expect(root.textContent).toBe("Hello");
   });
 });
 

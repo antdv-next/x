@@ -7,6 +7,7 @@ import {
   Flex,
   Input,
   Popover,
+  Segmented,
   Space,
   Switch,
   Typography,
@@ -51,6 +52,7 @@ const { theme: currentTheme } = theme.useToken();
 const isDark = computed(() => currentTheme.value.id === 1);
 
 const enableAnimation = ref(true);
+const engine = ref<"dom" | "highlight">("highlight");
 const enableTail = ref(false);
 const tailContent = ref("▋");
 const enableDebug = ref(false);
@@ -151,6 +153,22 @@ const runStream = () => {
               style="min-width: 180px"
             >
               <Text style="font-size: 12px; margin: 0; white-space: nowrap"
+                >Engine</Text
+              >
+              <Segmented
+                v-model:value="engine"
+                size="small"
+                :options="['dom', 'highlight']"
+                :disabled="!enableAnimation"
+              />
+            </Flex>
+            <Flex
+              align="center"
+              justify="space-between"
+              :gap="16"
+              style="min-width: 180px"
+            >
+              <Text style="font-size: 12px; margin: 0; white-space: nowrap"
                 >Tail</Text
               >
               <Switch size="small" v-model:checked="enableTail" />
@@ -216,7 +234,7 @@ const runStream = () => {
               enableAnimation,
               tail: enableTail ? { content: tailContent || '▋' } : false,
               hasNextChunk,
-              animationConfig: { fadeDuration: 400 },
+              animationConfig: { fadeDuration: 400, engine },
             }"
           />
         </template>

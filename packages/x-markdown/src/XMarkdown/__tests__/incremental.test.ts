@@ -1,4 +1,4 @@
-import { mount } from "@vue/test-utils";
+import { mount, type VueWrapper } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
 import {
   computed,
@@ -41,6 +41,17 @@ import XMarkdown from "../index.vue";
  */
 
 const noMin = { minSectionChars: 0 };
+
+/**
+ * The `.x-markdown` root itself. The component renders a fragment (the root
+ * plus the optional debug panel), so a wrapper's `element` is the parent. An
+ * output that sanitises to nothing renders no root at all: keep the wrapper
+ * then, whose markup is empty either way.
+ */
+const rootOf = (wrapper: VueWrapper) => {
+  const root = wrapper.find(".x-markdown");
+  return (root.exists() ? root.element : wrapper.element) as HTMLElement;
+};
 
 /**
  * Attribute order in a live DOM depends on patch history (an attribute added
@@ -1166,10 +1177,8 @@ describe("streaming.incremental", () => {
         });
         await nextTick();
         return {
-          whole: normalizeHTML((whole.element as HTMLElement).innerHTML),
-          sectioned: normalizeHTML(
-            (sectioned.element as HTMLElement).innerHTML,
-          ),
+          whole: normalizeHTML(rootOf(whole).innerHTML),
+          sectioned: normalizeHTML(rootOf(sectioned).innerHTML),
         };
       };
       return { update, whole, sectioned };
@@ -1196,9 +1205,7 @@ describe("streaming.incremental", () => {
           },
         });
         await nextTick();
-        expect(done.sectioned).toBe(
-          normalizeHTML((plain.element as HTMLElement).innerHTML),
-        );
+        expect(done.sectioned).toBe(normalizeHTML(rootOf(plain).innerHTML));
       };
 
     for (const [name, text] of Object.entries({
@@ -1281,7 +1288,9 @@ describe("streaming.incremental", () => {
       // invisible anchor text nodes.
       const blank = mount(XMarkdown, { props: { content: "\n\n" } });
       await nextTick();
-      const blankRoot = blank.element as HTMLElement;
+      // The component renders a fragment (root + optional debug panel), so the
+      // wrapper is found by class rather than through the component's `element`.
+      const blankRoot = blank.find(".x-markdown").element as HTMLElement;
       expect(blankRoot.className).toBe("x-markdown");
       expect(blankRoot.querySelector("span")).toBeNull();
       expect(blankRoot.children.length).toBe(0);
@@ -1310,13 +1319,9 @@ describe("streaming.incremental", () => {
       // the sectioned mount falls back to the whole-document render and the
       // assertions below pass vacuously.
       expect(sectioned.findAllComponents(Section).length).toBeGreaterThan(1);
-      expect(
-        (sectioned.element as HTMLElement).querySelector("span"),
-      ).toBeNull();
+      expect(rootOf(sectioned).querySelector("span")).toBeNull();
       // …and the streamed output is identical to a one-shot render.
-      expect((sectioned.element as HTMLElement).innerHTML).toBe(
-        (plain.element as HTMLElement).innerHTML,
-      );
+      expect(rootOf(sectioned).innerHTML).toBe(rootOf(plain).innerHTML);
     });
 
     it("with animation on, textContent still matches the whole-document render at every step", async () => {
@@ -1340,9 +1345,7 @@ describe("streaming.incremental", () => {
           streaming: { hasNextChunk: true, incremental: noMin },
         });
         await nextTick();
-        expect((sectioned.element as HTMLElement).textContent).toBe(
-          (whole.element as HTMLElement).textContent,
-        );
+        expect(rootOf(sectioned).textContent).toBe(rootOf(whole).textContent);
       }
       await whole.setProps({
         content: text,
@@ -1355,9 +1358,7 @@ describe("streaming.incremental", () => {
       await nextTick();
       const plain = mount(XMarkdown, { props: { content: text } });
       await nextTick();
-      expect((sectioned.element as HTMLElement).textContent).toBe(
-        (plain.element as HTMLElement).textContent,
-      );
+      expect(rootOf(sectioned).textContent).toBe(rootOf(plain).textContent);
     }, 60000);
   });
 
@@ -2266,9 +2267,7 @@ describe("streaming.incremental", () => {
       await nextTick();
       const plain = mount(XMarkdown, { props: { content: doc } });
       await nextTick();
-      expect((wrapper.element as HTMLElement).innerHTML).toBe(
-        (plain.element as HTMLElement).innerHTML,
-      );
+      expect(rootOf(wrapper).innerHTML).toBe(rootOf(plain).innerHTML);
     });
 
     it("keeps sections after the stream ends so custom components are not remounted", async () => {
@@ -2298,9 +2297,7 @@ describe("streaming.incremental", () => {
         props: { content: doc, components: { code } },
       });
       await nextTick();
-      expect((wrapper.element as HTMLElement).innerHTML).toBe(
-        (plain.element as HTMLElement).innerHTML,
-      );
+      expect(rootOf(wrapper).innerHTML).toBe(rootOf(plain).innerHTML);
     });
   });
 });
