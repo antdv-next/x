@@ -15,14 +15,21 @@ import { useStreaming } from "../useStreaming";
  */
 async function stream(
   chunks: string[],
-  opts: { hasNextChunk?: boolean } = {},
+  opts: {
+    hasNextChunk?: boolean;
+    components?: Record<string, Component>;
+  } = {},
 ): Promise<string> {
   let result = "";
   const scope = effectScope();
   await scope.run(async () => {
     const content = ref("");
     const streaming = ref({ hasNextChunk: opts.hasNextChunk ?? true });
-    const { processedContent } = useStreaming(content, streaming);
+    const { processedContent } = useStreaming(
+      content,
+      streaming,
+      ref(opts.components),
+    );
     await nextTick();
     let acc = "";
     for (const chunk of chunks) {
@@ -464,6 +471,43 @@ describe("useStreaming incompleteMarkdown: 'complete'", () => {
         await streamWith("see **bold", { incompleteMarkdown: "placeholder" })
       ).at("see **bold"),
     ).toBe("see ");
+  });
+});
+
+describe("useStreaming a closed link label in prose", () => {
+  // `[label]` is ambiguous only until something follows its "]": `[label]` can
+  // still become `[label](dest)`, `[label] and text` cannot. Upstream's pattern
+  // allows zero "(" after the "]", so the rest of the line stayed pending and
+  // prose with citations or notes disappeared until the stream ended.
+  it("renders the text that follows a closed label", async () => {
+    expect(await stream(["it [works] fine"])).toBe("it [works] fine");
+    expect(await stream(["[1] citation"])).toBe("[1] citation");
+    expect(await stream(["see [^1] note"])).toBe("see [^1] note");
+    expect(await stream(["![a] b"])).toBe("![a] b");
+    expect(await stream(["[a] b\n\nnext"])).toBe("[a] b\n\nnext");
+  });
+
+  it("still holds a label that can still become a link", async () => {
+    expect(await stream(["[label"])).toBe("");
+    expect(await stream(["[label]"])).toBe("");
+    expect(await stream(["![alt]"])).toBe("");
+  });
+
+  it("hands over once the destination starts", async () => {
+    const components: Record<string, Component> = {
+      "incomplete-link": defineComponent(() => () => null),
+      "incomplete-image": defineComponent(() => () => null),
+    };
+    expect(await stream(["[label](htt"], { components })).toContain(
+      "incomplete-link",
+    );
+    expect(await stream(["![alt](htt"], { components })).toContain(
+      "incomplete-image",
+    );
+  });
+
+  it("renders a label that ends the stream as text", async () => {
+    expect(await stream(["[label]"], { hasNextChunk: false })).toBe("[label]");
   });
 });
 

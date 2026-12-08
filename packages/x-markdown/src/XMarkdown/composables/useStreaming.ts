@@ -39,11 +39,23 @@ const HEADING_LINE = /^#{1,6}(?:[ \t]|$)/;
 // Validates whether a token is still incomplete in the streaming context.
 // Returns true if the token is syntactically incomplete; false if it is complete or invalid.
 const STREAM_INCOMPLETE_REGEX = {
+  // A label is ambiguous only until something follows its `]`: `[label]` can
+  // still become `[label](dest)`, while `[label] and text` cannot. Upstream's
+  // second pattern allows zero `(` (`\]\(*`), so any `[label]` with prose after
+  // it on the same line stayed pending and hid that prose — `[1] citation`,
+  // `see [^1] note` and `it [works] fine` rendered as a placeholder until the
+  // stream ended. Diverges from upstream on purpose, same rule as the list
+  // marker's handover in `tokenRecognizerMap`.
   image: [
-    /^!\[[^\]\r\n]{0,1000}$/,
-    /^!\[[^\r\n]{0,1000}\]\(*[^)\r\n]{0,1000}$/,
+    /^!\[[^\]\r\n]{0,1000}$/, // "![alt" — no closing bracket yet
+    /^!\[[^\r\n]{0,1000}\]$/, // "![alt]" — the next char decides
+    /^!\[[^\r\n]{0,1000}\]\([^)\r\n]{0,1000}$/, // "![alt](src" — confirmed
   ],
-  link: [/^\[[^\]\r\n]{0,1000}$/, /^\[[^\r\n]{0,1000}\]\(*[^)\r\n]{0,1000}$/],
+  link: [
+    /^\[[^\]\r\n]{0,1000}$/, // "[label"
+    /^\[[^\r\n]{0,1000}\]$/, // "[label]"
+    /^\[[^\r\n]{0,1000}\]\([^)\r\n]{0,1000}$/, // "[label](dest" — confirmed
+  ],
   html: [/^<\/$/, /^<\/?[a-zA-Z][a-zA-Z0-9-]{0,100}[^>\r\n]{0,1000}$/],
   commonEmphasis: [/^(\*{1,3}|_{1,3})(?!\s)(?!.*\1$)[^\r\n]{0,1000}$/],
   list: [
