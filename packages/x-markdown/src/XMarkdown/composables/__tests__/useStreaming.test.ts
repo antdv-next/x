@@ -466,3 +466,124 @@ describe("useStreaming incompleteMarkdown: 'complete'", () => {
     ).toBe("see ");
   });
 });
+
+describe("useStreaming inline construct right after a list marker", () => {
+  // Regression for #1988: an inline construct (link / image / inline code) that
+  // starts immediately after a list marker used to be committed as raw markdown,
+  // because the list recognizer only handed over to inline code (backticks).
+  // GFM task markers ([ ]/[x]/[X]) must still render as list text, not links.
+  const placeholderComponents: Record<string, Component> = {
+    "incomplete-link": defineComponent(() => () => null),
+    "incomplete-image": defineComponent(() => () => null),
+    "incomplete-inline-code": defineComponent(() => () => null),
+  };
+
+  /** Feed the whole input at once, as a single streaming render does. */
+  async function streamOnce(
+    text: string,
+    hasNextChunk = true,
+  ): Promise<string> {
+    let result = "";
+    const scope = effectScope();
+    await scope.run(async () => {
+      const content = ref(text);
+      const streaming = ref({ hasNextChunk });
+      const components = ref<Record<string, Component> | undefined>(
+        placeholderComponents,
+      );
+      const { processedContent } = useStreaming(content, streaming, components);
+      await nextTick();
+      result = processedContent.value;
+    });
+    scope.stop();
+    return result;
+  }
+
+  const raw = (s: string) => encodeURIComponent(s);
+
+  describe("handover to inline constructs", () => {
+    it("renders a link placeholder for a list item (the reported bug)", async () => {
+      expect(await streamOnce("- [text](htt")).toBe(
+        `- <incomplete-link data-raw="${raw("[text](htt")}" />`,
+      );
+    });
+
+    it('renders an image placeholder for a list item (no orphaned "!")', async () => {
+      expect(await streamOnce("- ![alt](htt")).toBe(
+        `- <incomplete-image data-raw="${raw("![alt](htt")}" />`,
+      );
+    });
+
+    it("still hands over to inline code (existing behavior)", async () => {
+      expect(await streamOnce("- `code")).toBe(
+        `- <incomplete-inline-code data-raw="${raw("`code")}" />`,
+      );
+    });
+  });
+
+  describe("GFM task lists must NOT become link placeholders", () => {
+    // A settled task marker is "[ ]/[x]/[X]" followed by whitespace, so these
+    // commit as plain list text rather than handing over as a link.
+    it("empty task marker with text", async () => {
+      expect(await streamOnce("- [ ] buy milk")).toBe("- [ ] buy milk");
+    });
+
+    it("checked task marker with text", async () => {
+      expect(await streamOnce("- [x] done")).toBe("- [x] done");
+    });
+
+    it("uppercase checked marker with text", async () => {
+      expect(await streamOnce("- [X] done")).toBe("- [X] done");
+    });
+
+    it("task marker followed by a trailing space", async () => {
+      expect(await streamOnce("- [ ] ")).toBe("- [ ] ");
+    });
+
+    // A bare marker ("- [x]" with nothing after the "]") is ambiguous mid-stream:
+    // it may still become a task item ("- [x] text") or a link ("- [x](url)"), so
+    // it is held pending until the next char decides. This blank is transient and
+    // resolves once streaming completes (hasNextChunk is false -> raw input).
+    it("bare marker is held pending mid-stream", async () => {
+      expect(await streamOnce("- [x]")).toBe("");
+    });
+
+    it("bare marker renders once streaming completes", async () => {
+      expect(await streamOnce("- [x]", false)).toBe("- [x]");
+    });
+  });
+
+  describe("#1988 single-char-label links after a marker", () => {
+    // "[x](url)" is a link whose label happens to be "x" — it must NOT be swallowed
+    // by the task-marker rule. Verified for lower/upper/space labels.
+    it("checked-looking label is a link", async () => {
+      expect(await streamOnce("- [x](htt")).toBe(
+        `- <incomplete-link data-raw="${raw("[x](htt")}" />`,
+      );
+    });
+
+    it("uppercase-looking label is a link", async () => {
+      expect(await streamOnce("- [X](htt")).toBe(
+        `- <incomplete-link data-raw="${raw("[X](htt")}" />`,
+      );
+    });
+
+    it("space-looking label is a link", async () => {
+      expect(await streamOnce("- [ ](htt")).toBe(
+        `- <incomplete-link data-raw="${raw("[ ](htt")}" />`,
+      );
+    });
+  });
+
+  describe("no regression", () => {
+    it("plain list item", async () => {
+      expect(await streamOnce("- plain text")).toBe("- plain text");
+    });
+
+    it("bare link (no list) still works", async () => {
+      expect(await streamOnce("[text](htt")).toBe(
+        `<incomplete-link data-raw="${raw("[text](htt")}" />`,
+      );
+    });
+  });
+});
