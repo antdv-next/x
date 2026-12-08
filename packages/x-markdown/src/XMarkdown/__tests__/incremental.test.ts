@@ -660,13 +660,16 @@ const corpora: Record<string, string> = {
   ].join("\n"),
 
   // A whitespace-only marker of a *different* kind cannot continue the list:
-  // the list ends and the line is plain paragraph text, which the type-7 tag
-  // then joins (it cannot interrupt a paragraph), so "# H" splits.
+  // it starts its own empty list (marked 18; marked 16 made it plain
+  // paragraph text), so the type-7 tag line ends that list and opens an HTML
+  // block that swallows "# H"; "## B" splits.
   wsOnlyDifferentKindParagraph: [
     "- a",
     " + ",
     "</my-card>",
     "# H",
+    "",
+    "## B",
     "",
     "end",
   ].join("\n"),
@@ -744,10 +747,20 @@ const corpora: Record<string, string> = {
     "\n",
   ),
 
-  // A marker-shaped line does not lazy-join a blockquote: the quote ends, the
-  // whitespace-only marker becomes a paragraph the tag line joins, and the
-  // heading splits.
-  bqMarkerEndsQuote: ["> x", "- ", "</my-card>", "# H", "", "end"].join("\n"),
+  // A marker-shaped line does not lazy-join a blockquote: the quote ends and
+  // the whitespace-only marker starts an empty list (marked 18; marked 16 made
+  // it a paragraph the tag line joined), so `</my-card>` opens a type-7 block
+  // that swallows "# H"; "## B" splits.
+  bqMarkerEndsQuote: [
+    "> x",
+    "- ",
+    "</my-card>",
+    "# H",
+    "",
+    "## B",
+    "",
+    "end",
+  ].join("\n"),
 
   // A marker followed by *two* spaces does start a list (its content is the
   // second space): the fenced block belongs to the empty item, the type-6 tag
@@ -1903,12 +1916,11 @@ describe("streaming.incremental", () => {
       // The empty item is blank-tailed, so the tag line ends the list and
       // opens a type-7 HTML block that swallows the heading.
       expect(await sectionsFor("- a\n - \n</my-card>\n# H\n\ntail")).toBeNull();
-      // A marker of a different kind cannot continue the list: it becomes a
-      // paragraph, the tag joins it, and the heading splits.
-      expect(await sectionsFor("- a\n + \n</my-card>\n# H\n\ntail")).toEqual([
-        "- a\n + \n</my-card>\n",
-        "# H\n\ntail",
-      ]);
+      // A marker of a different kind cannot continue the list: marked 18
+      // starts a separate, empty list for it (marked 16 made it paragraph text
+      // that the tag line joined), so the tag line opens a type-7 HTML block
+      // that swallows the heading and nothing splits.
+      expect(await sectionsFor("- a\n + \n</my-card>\n# H\n\ntail")).toBeNull();
       // Inside a nested different-kind list the whitespace-only marker is
       // outer item content and the tag line lazy-joins the item, so only the
       // final heading splits.
@@ -1957,12 +1969,13 @@ describe("streaming.incremental", () => {
       expect(
         await sectionsFor("</pre>\n  code\nx\n- \n<?php\n===\n#\n\ntail"),
       ).toBeNull();
-      // A column-0 marker followed by a space is not eligible: no underline,
-      // the tag line joins the paragraph and the heading splits.
-      expect(await sectionsFor("x\n1. \n- \n</my-card>\n# H\n\ntail")).toEqual([
-        "x\n1. \n- \n</my-card>\n",
-        "# H\n\ntail",
-      ]);
+      // Column-0 `1. ` and `- ` markers followed by a space are not
+      // underline-eligible: marked 18 starts empty list items for them (marked
+      // 16 made them one paragraph), so the tag line opens a type-7 HTML block
+      // that swallows the heading and nothing splits.
+      expect(
+        await sectionsFor("x\n1. \n- \n</my-card>\n# H\n\ntail"),
+      ).toBeNull();
     });
 
     it("ends an empty-first-line item at the immediately following blank line", async () => {
