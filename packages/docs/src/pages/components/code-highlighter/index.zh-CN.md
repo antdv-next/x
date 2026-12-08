@@ -62,7 +62,8 @@ setupCodeHighlighter({
 | --------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------------------- | --------- |
 | content         | 代码内容                                             | `string`                                                                                     | -         |
 | language        | 代码语言；按需加载默认白名单或用户 loader 注册的语言 | `string`                                                                                     | `'text'`  |
-| showLineNumbers | 是否显示行号                                         | `boolean`                                                                                    | `true`    |
+| showLineNumbers | 是否显示行号；`wrapLongLines` 为 `true` 时不显示     | `boolean`                                                                                    | `true`    |
+| wrapLongLines   | 是否自动换行；开启后长行软换行，不再横向滚动         | `boolean`                                                                                    | `false`   |
 | showLanguage    | 是否显示语言标识                                     | `boolean`                                                                                    | `true`    |
 | showThemeToggle | 是否显示主题切换按钮                                 | `boolean`                                                                                    | `false`   |
 | showCopyButton  | 是否显示复制按钮                                     | `boolean`                                                                                    | `true`    |
