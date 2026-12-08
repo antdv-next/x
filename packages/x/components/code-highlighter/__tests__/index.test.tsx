@@ -165,4 +165,96 @@ describe("CodeHighlighter", () => {
     await flushPromises();
     expect(shikiMock.codeToHtml.mock.calls.length).toBeGreaterThan(calls);
   });
+
+  describe("wrapLongLines", () => {
+    it("does not wrap long lines by default", async () => {
+      const wrapper = mount(CodeHighlighter, {
+        props: { content },
+      });
+
+      await flushPromises();
+
+      const code = wrapper.find(".antd-code-highlighter-code");
+      expect(code.exists()).toBe(true);
+      expect(code.classes()).not.toContain("antd-code-highlighter-wrap");
+      // Shiki output is still rendered untouched.
+      expect(code.find("pre > code").exists()).toBe(true);
+    });
+
+    it("adds the wrap modifier when wrapLongLines is true", async () => {
+      const wrapper = mount(CodeHighlighter, {
+        props: {
+          content:
+            "const aVeryLongVariableName = someFunction(arg1, arg2, arg3);",
+          wrapLongLines: true,
+        },
+      });
+
+      await flushPromises();
+
+      const code = wrapper.find(".antd-code-highlighter-code");
+      expect(code.classes()).toContain("antd-code-highlighter-wrap");
+      // The `-wrap` rule sets white-space: pre-wrap on the rendered code.
+      expect(code.find("pre > code").exists()).toBe(true);
+    });
+
+    it("hides the line-number gutter while wrapping", async () => {
+      // The gutter holds one fixed-height row per logical line, so a soft-wrapped
+      // line would make every later number drift. `showLineNumbers` defaults to
+      // true, so this is the default combination.
+      const wrapper = mount(CodeHighlighter, {
+        props: {
+          content: `line one\nline two`,
+          wrapLongLines: true,
+        },
+      });
+
+      await flushPromises();
+
+      expect(wrapper.find(".antd-code-highlighter-line-numbers").exists()).toBe(
+        false,
+      );
+      expect(
+        wrapper.findAll(".antd-code-highlighter-line-number"),
+      ).toHaveLength(0);
+      // The rest of the header is untouched.
+      expect(wrapper.find(".antd-code-highlighter-copy-btn").exists()).toBe(
+        true,
+      );
+    });
+
+    it("keeps the line-number gutter when wrapping is off", async () => {
+      const wrapper = mount(CodeHighlighter, {
+        props: {
+          content: `line one\nline two`,
+          showLineNumbers: true,
+        },
+      });
+
+      await flushPromises();
+
+      const numbers = wrapper.findAll(".antd-code-highlighter-line-number");
+      expect(numbers).toHaveLength(2);
+      expect(numbers.map(number => number.text())).toEqual(["1", "2"]);
+    });
+
+    it("still honours an explicit showLineNumbers={false}", async () => {
+      const wrapper = mount(CodeHighlighter, {
+        props: {
+          content: `line one\nline two`,
+          showLineNumbers: false,
+          wrapLongLines: true,
+        },
+      });
+
+      await flushPromises();
+
+      expect(
+        wrapper.findAll(".antd-code-highlighter-line-number"),
+      ).toHaveLength(0);
+      expect(wrapper.find(".antd-code-highlighter-code").classes()).toContain(
+        "antd-code-highlighter-wrap",
+      );
+    });
+  });
 });

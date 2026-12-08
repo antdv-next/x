@@ -62,7 +62,8 @@ setupCodeHighlighter({
 | --------------- | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | --------- |
 | content         | Code content                                                                          | `string`                                                                                     | -         |
 | language        | Code language; loads the default whitelist or languages registered by the user loader | `string`                                                                                     | `'text'`  |
-| showLineNumbers | Whether to show line numbers                                                          | `boolean`                                                                                    | `true`    |
+| showLineNumbers | Whether to show line numbers; not rendered when `wrapLongLines` is `true`             | `boolean`                                                                                    | `true`    |
+| wrapLongLines   | Whether to wrap long lines; long lines soft-wrap instead of scrolling horizontally    | `boolean`                                                                                    | `false`   |
 | showLanguage    | Whether to show language label                                                        | `boolean`                                                                                    | `true`    |
 | showThemeToggle | Whether to show theme toggle button                                                   | `boolean`                                                                                    | `false`   |
 | showCopyButton  | Whether to show copy button                                                           | `boolean`                                                                                    | `true`    |

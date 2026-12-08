@@ -55,9 +55,21 @@ export interface CodeHighlighterProps extends Omit<
    */
   language?: string;
   /**
-   * 是否显示行号
+   * 是否显示行号。`wrapLongLines` 为 `true` 时不显示：行号列是每个逻辑行一个固定
+   * 高度的格子，软换行后无法跟随，所以两个属性互斥，以换行为准
    */
   showLineNumbers?: boolean;
+  /**
+   * 是否自动换行。长行软换行，不再出现横向滚动；开启时行号列不渲染（见
+   * `showLineNumbers`）
+   *
+   * @desc Whether to wrap long lines. Long lines wrap instead of scrolling
+   * horizontally; the line-number gutter is not rendered while it is on (see
+   * `showLineNumbers`)
+   * @descZH 是否自动换行
+   * @default false
+   */
+  wrapLongLines?: boolean;
   /**
    * 是否显示语言标识
    */

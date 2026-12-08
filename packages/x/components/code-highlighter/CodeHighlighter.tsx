@@ -47,6 +47,10 @@ export const XCodeHighlighter = defineComponent({
       type: Boolean,
       default: true,
     },
+    wrapLongLines: {
+      type: Boolean,
+      default: false,
+    },
     showLanguage: {
       type: Boolean,
       default: true,
@@ -252,7 +256,11 @@ export const XCodeHighlighter = defineComponent({
     };
 
     const renderLineNumbers = () => {
-      if (!props.showLineNumbers) return null;
+      // The gutter is one fixed-height (1.5em) row per logical line, so it cannot
+      // follow a soft-wrapped line: with `wrapLongLines` every number after the
+      // first wrapped line would drift. The two are mutually exclusive, and this
+      // prop wins (documented on `showLineNumbers`).
+      if (!props.showLineNumbers || props.wrapLongLines) return null;
 
       return (
         <div class={`${props.prefixCls}-line-numbers`}>
@@ -275,6 +283,7 @@ export const XCodeHighlighter = defineComponent({
           <div
             class={[
               `${props.prefixCls}-code`,
+              props.wrapLongLines && `${props.prefixCls}-wrap`,
               contextConfig.value.classes?.code,
               props.classes?.code,
             ]}

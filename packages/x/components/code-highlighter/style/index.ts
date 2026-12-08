@@ -196,6 +196,14 @@ const genCodeHighlighterStyle: GenerateStyle<CodeHighlighterToken> = token => {
           display: "block",
           whiteSpace: "pre",
         },
+
+        // 自动换行：长行改为软换行，不再出现横向滚动
+        [`&${componentCls}-wrap`]: {
+          "& > pre > code": {
+            whiteSpace: "pre-wrap",
+            overflowWrap: "anywhere",
+          },
+        },
       },
 
       // Theme: Dark
