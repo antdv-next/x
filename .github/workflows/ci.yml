@@ -138,9 +138,14 @@ jobs:
       # Handed to docs-preview.yml, which has the Cloudflare credentials this
       # job deliberately does not. The PR number travels with the artifact
       # because workflow_run does not carry it for forks.
+      #
+      # Deliberately not a dotfile: `upload-artifact` skips hidden files by
+      # default (`include-hidden-files: false`), so the previous `.pr-number`
+      # never reached the deploy job and every preview run died on "No PR number
+      # in artifact" — silently, because nothing consumes that job on `main`.
       - name: Stage docs preview
         if: matrix.task == 'docs' && github.event_name == 'pull_request'
-        run: echo "${{ github.event.pull_request.number }}" > packages/docs/dist/.pr-number
+        run: echo "${{ github.event.pull_request.number }}" > packages/docs/dist/pr-number.txt
 
       - name: Upload docs preview
         if: matrix.task == 'docs' && github.event_name == 'pull_request'
