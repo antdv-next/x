@@ -65,6 +65,7 @@ export class VueRenderer {
       components: options.components ?? {},
       componentsProps: options.componentsProps ?? {},
       enableAnimation: options.enableAnimation ?? true,
+      animateInsideComponents: options.animateInsideComponents ?? false,
       animationConfig: {
         // splitBy / delimiters / maxSentenceChars fall back to the
         // AnimationText component defaults when left undefined.
@@ -205,10 +206,17 @@ export class VueRenderer {
       const isParentCustomComponent = Boolean(
         parentTagName && this.options.components[parentTagName],
       );
+      // Text inside custom components keeps its string form unless the user
+      // opts in with `animateInsideComponents`. A custom `code` component never
+      // gets wrapped text: code renderers such as CodeHighlighter and Mermaid
+      // need the raw source string.
+      const animateInParent =
+        !isParentCustomComponent ||
+        (this.options.animateInsideComponents && parentTagName !== "code");
       const shouldAnimate =
         this.options.enableAnimation &&
         NON_WHITESPACE_REGEX.test(text) &&
-        !isParentCustomComponent;
+        animateInParent;
 
       if (shouldAnimate) {
         return this.wrapWithAnimation(text);
@@ -374,6 +382,9 @@ export class VueRenderer {
     }
     if (options.enableAnimation !== undefined) {
       this.options.enableAnimation = options.enableAnimation;
+    }
+    if (options.animateInsideComponents !== undefined) {
+      this.options.animateInsideComponents = options.animateInsideComponents;
     }
     if ("animationConfig" in options) {
       // Replace, not merge: when the caller drops a field — or the whole

@@ -13,7 +13,7 @@ import {
   Typography,
   theme,
 } from "antdv-next";
-import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { computed, defineComponent, h, onBeforeUnmount, ref, watch } from "vue";
 
 const text = `
 # Antv Next X: AI Conversation UI Framework
@@ -48,11 +48,31 @@ Based on the RICH interaction paradigm:
 `;
 
 const { Text } = Typography;
-const { theme: currentTheme } = theme.useToken();
+const { theme: currentTheme, token } = theme.useToken();
 const isDark = computed(() => currentTheme.value.id === 1);
+
+// A custom component: its text only fades in when `animateInsideComponents`
+// is on.
+const Strong = defineComponent({
+  name: "DemoStrong",
+  // XMarkdown passes `streamStatus` / `domNode` to every custom component;
+  // keep them off the rendered element.
+  inheritAttrs: false,
+  setup(_, { slots }) {
+    return () =>
+      h(
+        "strong",
+        { style: { color: token.value.colorPrimary } },
+        slots.default?.(),
+      );
+  },
+});
+
+const components = { strong: Strong };
 
 const enableAnimation = ref(true);
 const engine = ref<"dom" | "highlight">("highlight");
+const animateInsideComponents = ref(true);
 const enableTail = ref(false);
 const tailContent = ref("▋");
 const enableDebug = ref(false);
@@ -169,6 +189,21 @@ const runStream = () => {
               style="min-width: 180px"
             >
               <Text style="font-size: 12px; margin: 0; white-space: nowrap"
+                >Inside Components</Text
+              >
+              <Switch
+                size="small"
+                v-model:checked="animateInsideComponents"
+                :disabled="!enableAnimation || engine !== 'dom'"
+              />
+            </Flex>
+            <Flex
+              align="center"
+              justify="space-between"
+              :gap="16"
+              style="min-width: 180px"
+            >
+              <Text style="font-size: 12px; margin: 0; white-space: nowrap"
                 >Tail</Text
               >
               <Switch size="small" v-model:checked="enableTail" />
@@ -230,8 +265,10 @@ const runStream = () => {
           <XMarkdown
             :content="content"
             :debug="enableDebug"
+            :components="components"
             :streaming="{
               enableAnimation,
+              animateInsideComponents,
               tail: enableTail ? { content: tailContent || '▋' } : false,
               hasNextChunk,
               animationConfig: { fadeDuration: 400, engine },
