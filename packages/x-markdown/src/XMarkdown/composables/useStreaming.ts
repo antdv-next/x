@@ -114,13 +114,48 @@ const tokenRecognizerMap: Partial<Record<StreamCacheTokenType, Recognizer>> = {
   [TokenType.List]: {
     tokenType: TokenType.List,
     isStartOfToken: markdown => /^[-+*]/.test(markdown),
-    isStreamingValid: markdown =>
-      STREAM_INCOMPLETE_REGEX.list.some(re => re.test(markdown)),
-    // On backtick after list, commit only the prefix; treat the rest as inline code.
+    isStreamingValid: (markdown: string) => {
+      if (STREAM_INCOMPLETE_REGEX.list.some(re => re.test(markdown)))
+        return true;
+      // Keep the list token pending through an inline construct that starts right
+      // after the marker, so its own recognizer can take over once confirmed.
+      // GFM task markers ([ ]/[x]/[X]) never contain "](" and are committed as text.
+      const rest = markdown.match(/^[-+*]\s{1,3}([\s\S]*)$/)?.[1];
+      if (rest === undefined) return false;
+      if (rest === "!") return true; // may still become an image "!["
+      if (rest.startsWith("![")) return false; // image confirmed -> hand over
+      if (rest.startsWith("[")) {
+        // A GFM task marker is "[ ]/[x]/[X]" followed by whitespace; "[x](" is a link
+        // whose label is "x". Decide by what follows "]" — not by end-of-buffer, which
+        // during streaming would settle "[x]" before its "(" arrives.
+        if (/^\[[ xX]\]\s/.test(rest)) return false; // settled task marker -> commit as text
+        if (/^\[[^\]\r\n]{0,1000}\]\(/.test(rest)) return false; // link confirmed -> hand over
+        // Still ambiguous only while it can become a single-line link label
+        // ("[", "[label", "[x]"). Text after the "]", or a line break, settles
+        // it as list text — without this bound a `- [注] …` item would hold the
+        // rest of the stream pending (upstream #1995 has that bug).
+        return /^\[[^\]\r\n]{0,1000}\]?$/.test(rest);
+      }
+      return false;
+    },
+    // When the list marker is immediately followed by another inline construct,
+    // commit only the marker prefix and let the rest be re-recognized (handover).
+    // The prefix rule mirrors isStreamingValid (requires GFM's trailing whitespace).
     getCommitPrefix: (pending: string) => {
-      const listPrefix = pending.match(/^([-+*]\s{0,3})/)?.[1];
-      const rest = listPrefix ? pending.slice(listPrefix.length) : "";
-      return listPrefix && rest.startsWith("`") ? listPrefix : null;
+      const listPrefix = pending.match(/^([-+*]\s{1,3})/)?.[1];
+      if (!listPrefix) return null;
+      const rest = pending.slice(listPrefix.length);
+      if (rest.startsWith("`")) return listPrefix; // inline code
+      if (rest.startsWith("![")) return listPrefix; // image
+      // link: a single-line label confirmed by "](", and not a settled GFM task marker
+      if (
+        rest.startsWith("[") &&
+        /^\[[^\]\r\n]{0,1000}\]\(/.test(rest) &&
+        !/^\[[ xX]\]\s/.test(rest)
+      ) {
+        return listPrefix;
+      }
+      return null;
     },
   },
   [TokenType.Table]: {

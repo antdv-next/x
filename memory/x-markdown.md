@@ -559,6 +559,28 @@ review that reports them is reporting upstream's behaviour.
 - **API:** `useHighlightFade` / `highlightFade` stay internal (not exported
   from `composables/index.ts` or the package barrel), matching upstream.
 
+### 2026-12-08: inline construct right after a list marker (`ant-design/x#1995`)
+
+- **What:** the list recognizer now hands over to a link / image / inline code
+  that starts immediately after the marker (`- [text](htt` used to be committed
+  as raw markdown, so the placeholder never appeared). GFM task markers
+  (`[ ]` / `[x]` / `[X]` followed by whitespace) still commit as list text, and
+  `[x](` stays a link whose label is `x`.
+- **Divergence:** upstream #1995 keeps the list token pending for _any_ `[`
+  rest, so `- [注] 第一点\n- 第二点\n\n后续段落` and `- [WIP] 计划\n\n正文` render
+  **empty** until `hasNextChunk` turns false — the item and everything after it
+  are held. Our rule is bounded: after `]`, text other than `(` or a line break
+  settles the item as list text (`/^\[[^\]\r\n]{0,1000}\]?$/` stays pending).
+- **Why:** the same 1000-char / no-newline bound as
+  `STREAM_INCOMPLETE_REGEX.link` — a link label cannot span a line break — and
+  a streaming render that stays blank for the rest of the answer is worse than
+  committing an ambiguous item as text. `getCommitPrefix` uses the same
+  `^\[[^\]\r\n]{0,1000}\]\(` test, so a `](` further down the buffer cannot make
+  the marker hand over.
+- **Covering test:** `useStreaming.test.ts` → "useStreaming inline construct
+  right after a list marker" (task markers, single-char labels, and the
+  "does not hold the rest of the stream pending" block with both repro inputs).
+
 ## 4. Link and paragraph renderer output
 
 **Files:** `packages/x-markdown/src/XMarkdown/core/Parser.ts`
