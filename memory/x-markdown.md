@@ -878,4 +878,3 @@ escaping with the standard-entity baseline).
   widen the downstream `url` tokenizer to recover `（www.`; it would diverge
   from marked for a construct the spec excludes. Covering test: `parser.test.ts`
   "keeps marked's www prefix and honors the GFM option".
-
