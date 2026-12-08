@@ -95,6 +95,29 @@ enum RenderType {
 }
 
 let idSeed = 0;
+
+// 不传容器时，mermaid 每次渲染都会把临时节点 `div#d{id}` 直接挂到 document.body 下，
+// 量完尺寸再删掉。流式输出时这会反复撑高、缩回页面，导致整页抖动（#1742、#1947）。
+// 这里每次渲染改为先创建一个离屏暂存节点交给 mermaid：fixed 定位、高度为 0、溢出隐藏、
+// 不可见，不影响页面布局；宽度与 body 一致，使依赖父元素宽度的图（如甘特图）结果不变。
+// 不能用 display: none，mermaid 需要测量文字尺寸。渲染结束后立即移除。
+const createStagingElement = () => {
+  const staging = document.createElement("div");
+  staging.setAttribute("aria-hidden", "true");
+  Object.assign(staging.style, {
+    position: "fixed",
+    top: "0",
+    left: "0",
+    width: `${document.body.clientWidth}px`,
+    height: "0",
+    overflow: "hidden",
+    visibility: "hidden",
+    pointerEvents: "none",
+  });
+  document.body.appendChild(staging);
+  return staging;
+};
+
 function throttle<T extends (...args: never[]) => void>(fn: T, wait: number) {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let lastTime = 0;
@@ -307,10 +330,17 @@ const XMermaid = defineComponent({
         // Use a fresh id per render: mermaid locates the render target via
         // `[id="..."]` across the whole document, so reusing an id would hit
         // the already-injected SVG and return an empty graph
-        const { svg } = await renderMermaid(
-          `${renderBaseId}-${idSeed++}-${content.length || 0}`,
-          content,
-        );
+        const staging = createStagingElement();
+        let svg: string;
+        try {
+          ({ svg } = await renderMermaid(
+            `${renderBaseId}-${idSeed++}-${content.length || 0}`,
+            content,
+            staging,
+          ));
+        } finally {
+          staging.remove();
+        }
 
         // A newer request only supersedes this result after it commits. This
         // keeps intermediate frames visible when rendering outlasts throttling.

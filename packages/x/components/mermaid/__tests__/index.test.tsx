@@ -65,6 +65,7 @@ describe("Mermaid", () => {
     expect(mermaidMock.render).toHaveBeenCalledWith(
       expect.any(String),
       content,
+      expect.any(HTMLElement),
     );
     expect(wrapper.find(".antd-mermaid-graph svg").exists()).toBe(true);
   });
@@ -414,11 +415,13 @@ describe("Mermaid", () => {
       1,
       expect.any(String),
       content,
+      expect.any(HTMLElement),
     );
     expect(mermaidMock.render).toHaveBeenNthCalledWith(
       2,
       expect.any(String),
       nextContent,
+      expect.any(HTMLElement),
     );
     expect(wrapper.find(".antd-mermaid-graph svg").attributes("id")).toBe(
       "latest",
@@ -704,6 +707,108 @@ describe("Mermaid", () => {
       await flushPromises();
       expect(wrapper.find(".antd-mermaid-graph svg").exists()).toBe(false);
       expect(warningMock).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("Offscreen Staging", () => {
+    // https://github.com/ant-design/x/issues/1742
+    // Without a container mermaid mounts a temporary `div#d{id}` on document.body for every
+    // render and removes it afterwards, so streaming a diagram keeps changing the page height.
+    it("should render into a hidden staging element that takes no layout space", async () => {
+      let staging: HTMLElement | undefined;
+      let style: Record<string, string> | undefined;
+      mermaidMock.render.mockImplementationOnce(
+        (_id: string, _code: string, element: HTMLElement) => {
+          staging = element;
+          const {
+            position,
+            height,
+            overflow,
+            visibility,
+            pointerEvents,
+            display,
+          } = element.style;
+          style = {
+            position,
+            height,
+            overflow,
+            visibility,
+            pointerEvents,
+            display,
+          };
+          expect(element.parentElement).toBe(document.body);
+          return Promise.resolve({ svg: "<svg />" });
+        },
+      );
+
+      mount(Mermaid, {
+        props: {
+          content,
+        },
+      });
+      await flushPromises();
+
+      expect(staging).toBeDefined();
+      expect(staging?.getAttribute("aria-hidden")).toBe("true");
+      expect(style?.position).toBe("fixed");
+      expect(style?.height).toBe("0px");
+      expect(style?.overflow).toBe("hidden");
+      expect(style?.visibility).toBe("hidden");
+      expect(style?.pointerEvents).toBe("none");
+      expect(style?.display).not.toBe("none");
+    });
+
+    it("should remove the staging element once the render settles", async () => {
+      mount(Mermaid, {
+        props: {
+          content,
+        },
+      });
+      await flushPromises();
+
+      expect(mermaidMock.render).toHaveBeenCalledTimes(1);
+      const staging = mermaidMock.render.mock.calls[0]?.[2] as HTMLElement;
+      expect(staging.isConnected).toBe(false);
+      expect(staging.parentElement).toBeNull();
+      expect(Array.from(document.body.children)).not.toContain(staging);
+    });
+
+    it("should remove the staging element when the render fails", async () => {
+      mermaidMock.render.mockRejectedValueOnce(new Error("render failed"));
+
+      mount(Mermaid, {
+        props: {
+          content,
+        },
+      });
+      await flushPromises();
+
+      expect(mermaidMock.render).toHaveBeenCalledTimes(1);
+      const staging = mermaidMock.render.mock.calls[0]?.[2] as HTMLElement;
+      expect(staging.isConnected).toBe(false);
+      expect(staging.parentElement).toBeNull();
+      expect(Array.from(document.body.children)).not.toContain(staging);
+    });
+
+    it("should leave no staging element in the body after repeated renders", async () => {
+      const wrapper = mount(Mermaid, {
+        props: {
+          content,
+        },
+      });
+      await flushPromises();
+
+      await wrapper.setProps({ content: "graph TD; B-->C;" });
+      await flushPromises(150);
+
+      expect(mermaidMock.render.mock.calls.length).toBeGreaterThan(1);
+      const bodyChildren = Array.from(document.body.children);
+      for (const call of mermaidMock.render.mock.calls) {
+        const staging = call[2] as HTMLElement;
+        expect(staging.isConnected).toBe(false);
+        expect(staging.parentElement).toBeNull();
+        expect(bodyChildren).not.toContain(staging);
+      }
     });
   });
 });
