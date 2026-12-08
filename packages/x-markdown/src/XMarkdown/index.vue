@@ -147,6 +147,8 @@ const renderer = shallowRef(
     components: mergedComponents.value,
     componentsProps: props.componentsProps,
     enableAnimation: domAnimation.value,
+    animateInsideComponents:
+      streamingResolved.value?.animateInsideComponents ?? false,
     animationConfig: streamingResolved.value?.animationConfig,
   }),
 );
@@ -236,15 +238,17 @@ watch(
   { deep: true },
 );
 
-// The renderer only reads enableAnimation and the animationConfig fields from
-// `streaming`, so watch those scalars rather than the objects: an inline
-// `:streaming="{ hasNextChunk, animationConfig: { ... } }"` literal (the
+// The renderer only reads the DOM-fade switch (which stands down while the
+// highlight engine runs), animateInsideComponents and the animationConfig
+// fields from `streaming`, so watch those scalars rather than the objects: an
+// inline `:streaming="{ hasNextChunk, animationConfig: { ... } }"` literal (the
 // documented usage) must not rebuild the renderer options — and with it every
 // memoised section — per parent render. Watching the fields also picks up
 // in-place mutation of a reactive animationConfig.
 watch(
   [
     () => domAnimation.value,
+    () => streamingResolved.value?.animateInsideComponents,
     () => streamingResolved.value?.animationConfig?.fadeDuration,
     () => streamingResolved.value?.animationConfig?.easing,
     () => streamingResolved.value?.animationConfig?.splitBy,
@@ -255,6 +259,8 @@ watch(
     const animationConfig = streamingResolved.value?.animationConfig;
     renderer.value.setOptions({
       enableAnimation: domAnimation.value,
+      animateInsideComponents:
+        streamingResolved.value?.animateInsideComponents ?? false,
       animationConfig: animationConfig ? { ...animationConfig } : undefined,
     });
     bumpOptionsVersion();

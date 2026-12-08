@@ -274,6 +274,12 @@ export interface StreamingOption {
    * @default false
    */
   typewriter?: boolean | TypewriterConfig;
+  /**
+   * @description 开启 `enableAnimation` 时，自定义组件（`components`）内部的文字是否也淡入。开启后这些组件默认插槽中的文字会变为 `AnimationText` 组件节点，直接读取插槽文本（如 `slots.default()[0].children`）的组件需自行处理；`code` 组件内的文字始终保持字符串，CodeHighlighter、Mermaid 等代码块渲染不受影响
+   * @description With `enableAnimation` on, whether text inside custom `components` fades in too. When on, the text in those components' default slot becomes `AnimationText` component nodes, so components that read slot text directly (such as `slots.default()[0].children`) must handle that; text inside a `code` component always stays a string, so code renderers such as CodeHighlighter and Mermaid are unaffected
+   * @default false
+   */
+  animateInsideComponents?: boolean;
 }
 
 export interface XMarkdownProps {
@@ -349,6 +355,7 @@ export interface RendererOptions {
   components?: Record<string, Component>;
   componentsProps?: Record<string, Record<string, unknown>>;
   enableAnimation?: boolean;
+  animateInsideComponents?: boolean;
   animationConfig?: AnimationConfig;
 }
 
