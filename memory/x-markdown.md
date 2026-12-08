@@ -847,3 +847,35 @@ escaping with the standard-entity baseline).
   prose moves outside, the pinned `path.，` / `path!。` terminators and the
   unmatched-`)` ambiguity; the existing CJK-path, IDN-host, ASCII-closer
   and wrapper cases stay unchanged.
+
+#### 2026-12-08: marked 16.4.2 -> 18.4.1 ground-truth changes
+
+- **Why:** port of `ant-design/x#2023` (downstream `sync/ant-design-x-2023`)
+  bumps `marked` to `^18.4.0` (resolved 18.4.1). Every "ground truth is marked
+  16.4.2" statement above still describes the decision recorded at that time;
+  where 18 differs, this entry supersedes the version-specific observation, not
+  the downstream rule.
+- **Strikethrough:** single-tilde runs need a right-flanking closer. The leading
+  tilde of `~123 foo bar (~123)` no longer pairs with the tilde inside the
+  parentheses, so the run stays text instead of becoming
+  `<del>123 foo bar (</del>123`. Covering test: `parser.test.ts` "GFM
+  strikethrough".
+- **Whitespace-only list markers:** `+ `, `- ` and `1. ` at column 0 now start
+  their own empty list item instead of becoming paragraph text. The splitter
+  therefore refuses a `#` line that a following type-7 HTML tag block swallows
+  in `- a\n + \n</my-card>\n# H\n` and `x\n1. \n- \n</my-card>\n# H\n` where
+  marked 16 split. This is a marked-driven change in `probeBoundary`'s answer,
+  not a change to the DESIGN CONTRACT: no boundary is still the safe outcome.
+  The two corpora keep a later `## B` so they still assert `sawSections`, and
+  the whole-render equality harness remains the specification. Covering tests:
+  `incremental.test.ts` corpora `wsOnlyDifferentKindParagraph`,
+  `bqMarkerEndsQuote`, and the two updated guards.
+- **GFM extended `www.` autolinks:** marked 18 requires the run to be preceded
+  by start of line, whitespace, or one of `* _ ~ (`. A full-width `（` is not
+  ASCII `(`, so `（www.example.com/路径），继续` is literal text; marked 16
+  linked the whole run. This is the GFM rule, not the CJK wrapper exception
+  above: `（https://…）` still links and still gets its wrapper trimmed. Do not
+  widen the downstream `url` tokenizer to recover `（www.`; it would diverge
+  from marked for a construct the spec excludes. Covering test: `parser.test.ts`
+  "keeps marked's www prefix and honors the GFM option".
+
