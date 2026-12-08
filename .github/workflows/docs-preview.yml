@@ -53,13 +53,17 @@ jobs:
       # build code, so its contents are untrusted input. The PR number is the
       # only value read back out, and it is used unquoted in URLs and gh
       # commands — reject anything that is not a plain integer.
+      #
+      # `pr-number.txt` is not a dotfile on purpose: `upload-artifact` skips
+      # hidden files by default, so a `.pr-number` never made it into the
+      # artifact (see the staging step in ci.yml).
       - name: Read and validate PR number
         id: pr
         run: |
           set -eu
-          [ -f dist/.pr-number ] || { echo "No PR number in artifact."; exit 1; }
+          [ -f dist/pr-number.txt ] || { echo "No PR number in artifact."; exit 1; }
 
-          PR_NUMBER=$(tr -d '[:space:]' < dist/.pr-number)
+          PR_NUMBER=$(tr -d '[:space:]' < dist/pr-number.txt)
           case "$PR_NUMBER" in
             "" | *[!0-9]*)
               echo "Refusing to act on non-numeric PR reference." >&2
@@ -67,7 +71,7 @@ jobs:
               ;;
           esac
 
-          rm dist/.pr-number
+          rm dist/pr-number.txt
           echo "number=$PR_NUMBER" >> "$GITHUB_OUTPUT"
 
       - name: Deploy to Cloudflare Pages
