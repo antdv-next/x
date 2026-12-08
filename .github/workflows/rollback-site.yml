@@ -1,0 +1,58 @@
+name: rollback-site
+
+# Point x.antdv-next.com / x.antdv-next.cn back at an earlier release that the deploy
+# workflow left on the server (it keeps the newest 5), through the 1Panel API
+# (https://github.com/aibayanyu20/deploy-1panel). Without `release`, goes back
+# one release: to the one just before the live release. The next deploy
+# switches to a new release again.
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Server to roll back
+        type: choice
+        options: [production, production-cn]
+        default: production
+      release:
+        description: Release directory to serve (empty = the one before the live release)
+        type: string
+        required: false
+
+# Same group as the deploy, so a rollback never races a deploy.
+concurrency:
+  group: deploy-x-main
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  rollback:
+    if: github.repository == 'antdv-next/x'
+
+    environment: ${{ inputs.environment }}
+
+    runs-on: ubuntu-latest
+
+    # The server's settings, read by deploy-1panel when an input is empty.
+    env:
+      DEPLOY_TARGET: ${{ inputs.environment }}
+      ONEPANEL_BASE_URL: ${{ secrets.ONEPANEL_BASE_URL }}
+      ONEPANEL_API_KEY: ${{ secrets.ONEPANEL_API_KEY }}
+      ONEPANEL_SITE: ${{ vars.ONEPANEL_SITE }}
+      ONEPANEL_SIGNATURE: ${{ vars.ONEPANEL_SIGNATURE }}
+      ONEPANEL_VERIFY_URL: ${{ vars.ONEPANEL_VERIFY_URL }}
+
+    steps:
+      # Third-party actions that receive deploy credentials are pinned to a
+      # commit SHA — a mutable tag would let an upstream compromise read them.
+      - name: List releases
+        uses: aibayanyu20/deploy-1panel@a20d629424be48b6e7a209bbf1a43070d8edbd8c # v1.0.0
+        with:
+          command: list
+
+      - name: Roll back
+        uses: aibayanyu20/deploy-1panel@a20d629424be48b6e7a209bbf1a43070d8edbd8c # v1.0.0
+        with:
+          command: rollback
+          to: ${{ inputs.release }}
