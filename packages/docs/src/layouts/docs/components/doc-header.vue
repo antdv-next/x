@@ -145,9 +145,12 @@ const useStyles = createStyles(({ token, css }) => ({
     }
 
     &::before {
-      border: ${token.lineWidth}px solid;
-      border-image: linear-gradient(100deg, #ffffff53 0%, #ffffff00 100%);
-      border-image-slice: 1 0 0 1;
+      padding: ${token.lineWidth}px;
+      background: linear-gradient(100deg, #ffffff53 0%, #ffffff00 100%);
+      mask:
+        linear-gradient(#fff 0 0) content-box,
+        linear-gradient(#fff 0 0);
+      mask-composite: exclude;
       filter: blur(2px);
     }
 
