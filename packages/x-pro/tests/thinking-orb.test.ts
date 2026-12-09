@@ -7,7 +7,6 @@ import * as XPro from "../src";
 import { ThinkingOrb, XProProvider, zhCN } from "../src";
 import {
   ORB_ACTIVITY_NAMES,
-  ORB_ACTIVITIES,
   representativeTime,
   writeActivityFrame,
 } from "../src/thinking-orb/engine/activities";
@@ -21,6 +20,9 @@ import {
 } from "../src/thinking-orb/engine/geometry";
 import { paintOrb, VIEW_EXTENT } from "../src/thinking-orb/engine/paint";
 import {
+  blendRotation,
+  cameraRotation,
+  createCamera,
   depthAlpha,
   depthRadius,
   MAX_YAW,
@@ -171,11 +173,17 @@ function canvasOf(wrapper: ReturnType<typeof mount>) {
 
 const SIZES = [20, 64] as const;
 
-/** 一帧在世界空间里的完整签名：点、偏航与连线。 */
-function signature(frame: ReturnType<typeof createFrame>) {
-  const parts: number[] = [frame.yaw];
+/** 一帧在世界空间里的完整签名：点、整体旋转与连线。 */
+function signature(frame: ReturnType<typeof createFrame>, withRotation = true) {
+  const parts: number[] = withRotation ? [...frame.rotation] : [];
   for (let i = 0; i < frame.count; i++) {
-    parts.push(frame.x[i]!, frame.y[i]!, frame.z[i]!, frame.active[i]!);
+    parts.push(
+      frame.x[i]!,
+      frame.y[i]!,
+      frame.z[i]!,
+      frame.active[i]!,
+      frame.alpha[i]!,
+    );
   }
   parts.push(...frame.segments.subarray(0, frame.segmentCount * 7));
   return parts.map(value => value.toFixed(3)).join(",");
@@ -199,28 +207,46 @@ function paintLog(size: number, activity: (typeof ORB_ACTIVITY_NAMES)[number]) {
 }
 
 describe("ThinkingOrb engine", () => {
-  it("loops seamlessly and deterministically for every activity", () => {
+  it("is a deterministic pure function of time for every activity", () => {
     for (const size of SIZES) {
       const geometry = getGeometry(size);
       for (const activity of ORB_ACTIVITY_NAMES) {
-        const { period } = ORB_ACTIVITIES[activity];
-        expect(period).toBeGreaterThanOrEqual(2.4);
-        expect(period).toBeLessThanOrEqual(3.6);
-        const start = createFrame();
-        const end = createFrame();
+        const first = createFrame();
         const again = createFrame();
-        writeActivityFrame(start, geometry, activity, 0);
-        writeActivityFrame(end, geometry, activity, period * 3);
-        writeActivityFrame(again, geometry, activity, 0);
-        expect(signature(again)).toBe(signature(start));
-        for (let i = 0; i < start.count; i++) {
-          expect(end.x[i]).toBeCloseTo(start.x[i]!, 4);
-          expect(end.y[i]).toBeCloseTo(start.y[i]!, 4);
-          expect(end.z[i]).toBeCloseTo(start.z[i]!, 4);
-          expect(end.active[i]).toBeCloseTo(start.active[i]!, 4);
+        writeActivityFrame(first, geometry, activity, 1.234);
+        writeActivityFrame(again, geometry, activity, 1.234);
+        expect(signature(again), `${size}/${activity}`).toBe(signature(first));
+      }
+    }
+  });
+
+  it("moves continuously: no jumps between consecutive frames", () => {
+    for (const size of SIZES) {
+      const geometry = getGeometry(size);
+      for (const activity of ORB_ACTIVITY_NAMES) {
+        const prev = createFrame();
+        const next = createFrame();
+        for (let step = 1; step <= 600; step++) {
+          const time = step / 60;
+          writeActivityFrame(prev, geometry, activity, time - 1 / 60);
+          writeActivityFrame(next, geometry, activity, time);
+          let maxMove = 0;
+          for (let i = 0; i < next.count; i++) {
+            maxMove = Math.max(
+              maxMove,
+              Math.hypot(
+                next.x[i]! - prev.x[i]!,
+                next.y[i]! - prev.y[i]!,
+                next.z[i]! - prev.z[i]!,
+              ),
+            );
+          }
+          // 相邻两帧（1/60s）之间点最多挪动 0.05 个球半径：没有跳变。
+          expect(
+            maxMove,
+            `${size}/${activity}@${time.toFixed(2)}`,
+          ).toBeLessThan(0.05);
         }
-        expect(end.yaw).toBeCloseTo(start.yaw, 4);
-        expect(end.segmentCount).toBe(start.segmentCount);
       }
     }
   });
@@ -368,11 +394,11 @@ describe("ThinkingOrb engine", () => {
 
   it("keeps spherical distances under the orthographic projection", () => {
     const geometry = getGeometry(20);
-    const camera = { cosYaw: 1, sinYaw: 0 };
+    const camera = createCamera();
     const a = new Float32Array(3);
     const b = new Float32Array(3);
-    for (const yaw of [-MAX_YAW, -0.2, 0, 0.31, MAX_YAW]) {
-      setCamera(camera, yaw);
+    for (const yaw of [-MAX_YAW, -0.2, 0, 0.31, MAX_YAW, 2.4]) {
+      setCamera(camera, cameraRotation(yaw));
       for (let i = 0; i < geometry.count; i += 3) {
         for (let j = i + 1; j < geometry.count; j += 7) {
           const p = [geometry.x[i]!, geometry.y[i]!, geometry.z[i]!] as const;
@@ -386,50 +412,72 @@ describe("ThinkingOrb engine", () => {
       }
     }
     // 固定仰角约 18°：赤道上正前方的点落在球心下方。
-    setCamera(camera, 0);
+    setCamera(camera, cameraRotation(0));
     rotateToView(camera, 0, 0, 1, a);
     expect(a[1]).toBeGreaterThan(Math.sin((15 * Math.PI) / 180));
     expect(a[1]).toBeLessThan(Math.sin((20 * Math.PI) / 180));
   });
 
-  it("sways within ±30° instead of spinning", () => {
-    for (const activity of ORB_ACTIVITY_NAMES) {
-      const { period } = ORB_ACTIVITIES[activity];
-      const frame = createFrame();
-      let min = Infinity;
-      let max = -Infinity;
-      for (let step = 0; step <= 48; step++) {
-        writeActivityFrame(
-          frame,
-          getGeometry(64),
-          activity,
-          (period * step) / 48,
-        );
-        min = Math.min(min, frame.yaw);
-        max = Math.max(max, frame.yaw);
+  it("keeps the sphere rigid under every activity rotation", () => {
+    const expectRotation = (m: ArrayLike<number>, label: string) => {
+      for (let r = 0; r < 3; r++) {
+        const row = [m[r * 3]!, m[r * 3 + 1]!, m[r * 3 + 2]!];
+        expect(Math.hypot(...row), label).toBeCloseTo(1, 5);
+        for (let c = r + 1; c < 3; c++) {
+          const other = [m[c * 3]!, m[c * 3 + 1]!, m[c * 3 + 2]!];
+          expect(
+            row[0]! * other[0]! + row[1]! * other[1]! + row[2]! * other[2]!,
+            label,
+          ).toBeCloseTo(0, 5);
+        }
       }
-      expect(max).toBeCloseTo(MAX_YAW, 2);
-      expect(min).toBeCloseTo(-MAX_YAW, 2);
+      const det =
+        m[0]! * (m[4]! * m[8]! - m[5]! * m[7]!) -
+        m[1]! * (m[3]! * m[8]! - m[5]! * m[6]!) +
+        m[2]! * (m[3]! * m[7]! - m[4]! * m[6]!);
+      expect(det, label).toBeCloseTo(1, 5);
+    };
+    // 每种 Activity 的整体旋转都是纯旋转：不缩放、不剪切，球体不会畸变。
+    for (const activity of ORB_ACTIVITY_NAMES) {
+      const frame = createFrame();
+      for (let step = 0; step <= 60; step++) {
+        const time = step * 0.1;
+        writeActivityFrame(frame, getGeometry(64), activity, time);
+        expectRotation(frame.rotation, `${activity}@${time.toFixed(1)}`);
+      }
     }
-    expect(MAX_YAW).toBeCloseTo(Math.PI / 6, 6);
+    // 状态切换时的旋转插值同样保持纯旋转。
+    const from = cameraRotation(0.4);
+    const to = cameraRotation(-1.3);
+    const out = new Float32Array(9);
+    for (const k of [0, 0.25, 0.5, 0.75, 1]) {
+      blendRotation(out, from, to, k);
+      expectRotation(out, `blend@${k}`);
+    }
+    blendRotation(out, from, to, 0);
+    for (let i = 0; i < 9; i++) {
+      expect(out[i]).toBeCloseTo(from[i]!, 6);
+    }
+    blendRotation(out, from, to, 1);
+    for (let i = 0; i < 9; i++) {
+      expect(out[i]).toBeCloseTo(to[i]!, 6);
+    }
   });
 
   it("moves differently on the sphere for each activity", () => {
     for (const size of SIZES) {
       const geometry = getGeometry(size);
-      const yawFree = (activity: (typeof ORB_ACTIVITY_NAMES)[number]) => {
-        const { period } = ORB_ACTIVITIES[activity];
+      const motion = (activity: (typeof ORB_ACTIVITY_NAMES)[number]) => {
         const frame = createFrame();
         const samples: string[] = [];
         for (let step = 0; step < 8; step++) {
-          writeActivityFrame(frame, geometry, activity, (period * step) / 8);
-          // 去掉偏航：比较的是球面上的运动本身，而不是「球在转」。
-          frame.yaw = 0;
-          samples.push(signature(frame));
+          writeActivityFrame(frame, geometry, activity, step * 0.6);
+          // 不比较整体旋转：比较的是球面上的运动本身，而不是「球在转」。
+          samples.push(signature(frame, false));
         }
         return samples;
       };
-      const motions = ORB_ACTIVITY_NAMES.map(yawFree);
+      const motions = ORB_ACTIVITY_NAMES.map(motion);
       expect(new Set(motions.map(m => m.join("|"))).size).toBe(
         ORB_ACTIVITY_NAMES.length,
       );
@@ -483,7 +531,7 @@ describe("ThinkingOrb engine", () => {
     // 正面（视深 > 0.5）的点投影后也两两不重叠。
     for (let step = -6; step <= 6; step++) {
       resetFrame(frame, geometry);
-      frame.yaw = (MAX_YAW * step) / 6;
+      frame.rotation.set(cameraRotation((MAX_YAW * step) / 6));
       projectFrame(frame);
       for (let i = 0; i < frame.count; i++) {
         if (frame.depth[i]! <= 0.5) {
@@ -505,15 +553,14 @@ describe("ThinkingOrb engine", () => {
         }
       }
     }
-    // 所有 Activity 的整个周期都不溢出画布。
+    // 所有 Activity 跑满 6 秒都不溢出画布。
     for (const size of SIZES) {
       const g = getGeometry(size);
       const u = size / 2 / VIEW_EXTENT;
       const r = baseDotRadius(size, g.count);
       for (const activity of ORB_ACTIVITY_NAMES) {
-        const { period } = ORB_ACTIVITIES[activity];
         for (let step = 0; step < 32; step++) {
-          writeActivityFrame(frame, g, activity, (period * step) / 32);
+          writeActivityFrame(frame, g, activity, step * 0.2);
           projectFrame(frame);
           for (let i = 0; i < frame.count; i++) {
             const reach =

@@ -149,7 +149,7 @@ export function paintOrb(
   const rs = baseDotRadius(size, geometry.count);
   for (let i = 0; i < base.count; i++) {
     const z = base.depth[i]!;
-    const a = depthAlpha(z);
+    const a = depthAlpha(z) * base.alpha[i]!;
     radius[i] = Math.max(MIN_DOT_RADIUS, rs * depthRadius(z) * base.scale[i]!);
     inkLevel[i] = quantize(a);
     activeLevel[i] = quantize(a * base.active[i]!);

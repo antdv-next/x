@@ -1,5 +1,7 @@
 import type { OrbDetail, OrbFrame, OrbGeometry } from "./types";
 
+import { blendRotation } from "./projection";
+
 export const TAU = Math.PI * 2;
 
 // 低于这个 CSS 像素尺寸时使用 `compact`（不画连线）。
@@ -160,7 +162,8 @@ export function createFrame(capacity = MAX_DOTS): OrbFrame {
     z: new Float32Array(capacity),
     scale: new Float32Array(capacity),
     active: new Float32Array(capacity),
-    yaw: 0,
+    alpha: new Float32Array(capacity),
+    rotation: new Float32Array(9),
     screenX: new Float32Array(capacity),
     screenY: new Float32Array(capacity),
     depth: new Float32Array(capacity),
@@ -178,7 +181,11 @@ export function resetFrame(frame: OrbFrame, geometry: OrbGeometry) {
   frame.z.set(geometry.z.subarray(0, count));
   frame.scale.fill(1, 0, count);
   frame.active.fill(0, 0, count);
-  frame.yaw = 0;
+  frame.alpha.fill(1, 0, count);
+  frame.rotation.fill(0);
+  frame.rotation[0] = 1;
+  frame.rotation[4] = 1;
+  frame.rotation[8] = 1;
   frame.segmentCount = 0;
 }
 
@@ -242,7 +249,8 @@ export function pushDotSegment(
   );
 }
 
-// 点状态（世界坐标、缩放、活动强度）与偏航角按权重混合；连线不做插值，而是由绘制层
+// 点状态（世界坐标、缩放、活动强度、不透明度）与整体旋转按权重混合；旋转走四元数插值，
+// 混合结果仍是纯旋转，所以切换过程中球体不会被拉扁。连线不做插值，而是由绘制层
 // 按权重分别淡入淡出两帧的连线。这样切换过程中点阵始终在，不会出现空白帧。
 export function blendFrames(
   out: OrbFrame,
@@ -259,8 +267,9 @@ export function blendFrames(
     out.z[i] = from.z[i]! * j + to.z[i]! * k;
     out.scale[i] = from.scale[i]! * j + to.scale[i]! * k;
     out.active[i] = from.active[i]! * j + to.active[i]! * k;
+    out.alpha[i] = from.alpha[i]! * j + to.alpha[i]! * k;
   }
-  out.yaw = from.yaw * j + to.yaw * k;
+  blendRotation(out.rotation, from.rotation, to.rotation, k);
   out.segmentCount = 0;
 }
 

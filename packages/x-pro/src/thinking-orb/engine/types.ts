@@ -6,8 +6,8 @@
  * 坐标系分两层：
  * - **世界空间**：单位球面，球心在原点。x 向右，y 向上（北极），z 指向观察者；
  *   经度 `atan2(x, z)`，0 正对观察者。Activity 只在世界空间里写点与信号。
- * - **屏幕空间**：世界空间经过「偏航 → 固定仰角」旋转后做正交投影，x 向右、y 向下
- *   （与 Canvas 一致），`depth` 是旋转后的 z，越大越靠近观察者。
+ * - **屏幕空间**：世界空间经过 Activity 的整体旋转（自转 / 往复偏航 / 绕进动轴翻滚）后做正交投影，
+ *   x 向右、y 向下（与 Canvas 一致），`depth` 是旋转后的 z，越大越靠近观察者。
  */
 
 export type OrbActivity =
@@ -72,8 +72,10 @@ export interface OrbFrame {
    * 不做两种颜色的逐点插值，见 `paint.ts`。
    */
   active: Float32Array;
-  /** 偏航角（弧度），在 ±`MAX_YAW` 之间往复。 */
-  yaw: number;
+  /** 点的不透明度倍率（0–1），默认 1。 */
+  alpha: Float32Array;
+  /** 视图旋转（世界→视图，行主序 3×3），由 `writeActivityFrame` 写入。 */
+  rotation: Float32Array;
 
   /** 投影结果（由 `projectFrame` 写入）：屏幕坐标（单位空间）。 */
   screenX: Float32Array;
@@ -86,23 +88,20 @@ export interface OrbFrame {
   segmentCount: number;
 }
 
-/** 生成某个 Activity 在某一周期位置的帧。 */
+/** 生成某个 Activity 在某一时刻的帧。 */
 export interface OrbActivityDefinition {
-  /** 一个完整周期的时长（秒，speed = 1 时），取值 2.4–3.6。 */
-  period: number;
-  /**
-   * 代表帧所在的周期位置（0–1）。暂停与减少动态效果时都绘制这一帧，
-   * 它必须单独就能辨认出 Activity。
-   */
+  /** 代表帧所在的本地时间（秒）。暂停与减少动态效果时都绘制这一帧，它必须单独就能辨认出 Activity。 */
   representative: number;
+  /** 整体视图旋转：本地时间（秒）→ 世界→视图的 3×3 旋转（行主序）。必须是纯旋转，球体不能畸变。 */
+  rotation: (time: number) => number[];
   /**
-   * 写入帧（世界空间）。`t` 为周期位置（0–1），实现必须是 `t` 的纯函数，
-   * 且 `t = 0` 与 `t = 1` 的结果一致，以保证无缝循环。
+   * 写入帧（世界空间）。`time` 是该 Activity 的本地时间（秒），实现必须是 `time` 的纯函数：
+   * 同一时刻总是写出同一帧，不使用随机数，也不依赖上一帧。
    */
   write: (
     frame: OrbFrame,
     geometry: OrbGeometry,
-    t: number,
+    time: number,
     direction: 1 | -1,
   ) => void;
 }

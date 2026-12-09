@@ -183,8 +183,10 @@ export function useOrbRenderer(
       return;
     }
     startTransition({ activity: prev, time });
-    // 新状态从周期起点进入；静止时直接落在它的代表帧上。
-    time = isStatic() ? representativeTime(next) : 0;
+    // 本地时间连续推进，整体旋转不会在切换时跳回去；静止时直接落在新状态的代表帧上。
+    if (isStatic()) {
+      time = representativeTime(next);
+    }
     refresh();
   });
 
