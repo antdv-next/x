@@ -285,6 +285,42 @@ describe("TodoList", () => {
     );
   });
 
+  it("stays collapsed when a finished list is cleared, then re-opens for new work", async () => {
+    const wrapper = mountTodo({ items: [todo("1", "completed")] });
+    expect(wrapper.find(HEADER_SELECTOR).attributes("aria-expanded")).toBe(
+      "false",
+    );
+
+    await wrapper.setProps({ items: [] });
+
+    expect(wrapper.emitted("openChange")).toBeUndefined();
+    expect(wrapper.emitted("update:open")).toBeUndefined();
+    expect(wrapper.find(HEADER_SELECTOR).attributes("aria-expanded")).toBe(
+      "false",
+    );
+
+    await wrapper.setProps({ items: [todo("2", "pending")] });
+
+    expect(wrapper.emitted("openChange")).toEqual([[true]]);
+    expect(wrapper.find(HEADER_SELECTOR).attributes("aria-expanded")).toBe(
+      "true",
+    );
+  });
+
+  it("does not re-open a runtime auto-collapse when the list is cleared", async () => {
+    const wrapper = mountTodo({ items: [todo("1", "in-progress")] });
+
+    await wrapper.setProps({ items: [todo("1", "completed")] });
+    expect(wrapper.emitted("openChange")).toEqual([[false]]);
+
+    await wrapper.setProps({ items: [] });
+
+    expect(wrapper.emitted("openChange")).toEqual([[false]]);
+    expect(wrapper.find(HEADER_SELECTOR).attributes("aria-expanded")).toBe(
+      "false",
+    );
+  });
+
   it("does not auto-collapse when collapseOnComplete is off", async () => {
     const wrapper = mountTodo({
       collapseOnComplete: false,

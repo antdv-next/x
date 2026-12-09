@@ -27,7 +27,10 @@ interface HighlightLike {
 }
 
 interface HighlightApi {
-  registry: { set(name: string, highlight: HighlightLike): unknown };
+  registry: {
+    set(name: string, highlight: HighlightLike): unknown;
+    delete?(name: string): unknown;
+  };
   Highlight: new () => HighlightLike;
 }
 
@@ -184,12 +187,15 @@ type AddRange = (range: Range, level: number, color: string) => void;
 
 /**
  * One per document: owns the highlight registrations and the style rules, and
- * repaints every active controller on each animation frame.
+ * repaints every active controller on each animation frame. Once the last
+ * controller is released, the registrations and the injected `<style>` are
+ * removed again; the next controller re-creates them on demand.
  */
 class FadePainter {
   private controllers = new Set<FadeController>();
   private highlights = new Map<string, HighlightLike>();
   private colorIndexes = new Map<string, number>();
+  private styleElement: HTMLStyleElement | null = null;
   private styleSheet: CSSStyleSheet | null = null;
   private rafId: number | null = null;
 
@@ -199,7 +205,33 @@ class FadePainter {
 
   unregister(controller: FadeController) {
     this.controllers.delete(controller);
+    if (this.controllers.size === 0) {
+      this.teardown();
+      return;
+    }
     this.paint(performance.now());
+  }
+
+  /** Release the global resources once no controller needs them */
+  private teardown() {
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    const api = getHighlightApi();
+    for (const [name, highlight] of this.highlights) {
+      try {
+        highlight.clear();
+        api?.registry.delete?.(name);
+      } catch {
+        // Already gone with the registry; nothing left to release.
+      }
+    }
+    this.highlights.clear();
+    this.colorIndexes.clear();
+    this.styleElement?.remove();
+    this.styleElement = null;
+    this.styleSheet = null;
   }
 
   /** Repaint now (new text must turn transparent before this frame paints) and keep frames running */
@@ -284,6 +316,7 @@ class FadePainter {
       const style = document.createElement("style");
       style.dataset.xMarkdownFade = "";
       document.head.appendChild(style);
+      this.styleElement = style;
       this.styleSheet = style.sheet;
     }
     if (!this.styleSheet) return false;

@@ -37,11 +37,14 @@ export interface MessageScrollerConfig {
 /**
  * TodoList 的包级默认配置。
  *
- * 刻意不含 `items`：每个实例各自的任务数据没有包级默认值的语义。
+ * 只列组件真正会从 `XProProvider` 合并的属性（与文档「全局配置」一列一致）。
+ * 刻意不含 `items`：每个实例各自的任务数据没有包级默认值的语义；也不含受控的
+ * `open` / `expandedKeys`：全局受控值会把所有实例锁死在同一状态，且 `v-model`
+ * 无法回写 Provider，全局初始状态请用 `defaultOpen`。
  */
-export interface TodoListConfig extends Omit<
+export interface TodoListConfig extends Pick<
   TodoListProps,
-  "items" | "prefixCls" | "rootClass"
+  "title" | "defaultOpen" | "collapseOnComplete" | "maxHeight"
 > {
   class?: string;
   style?: CSSProperties;

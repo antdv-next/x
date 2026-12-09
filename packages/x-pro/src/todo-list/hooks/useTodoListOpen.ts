@@ -93,6 +93,12 @@ export function useTodoListOpen(options: TodoListOpenOptions) {
         return;
       }
 
+      // 空列表（如复用组件开新会话时先清空）既不算完成也不算有新任务：保持当前状态，
+      // 也保留 `autoCollapsed`，这样之后推入的新任务仍能把自动折叠的面板顶开。
+      if (next.length === 0) {
+        return;
+      }
+
       if (areAllTerminal(next)) {
         // `autoCollapsed` 兼作去重标记：受控宿主忽略这次广播时不会反复收到同一事件。
         if (mergedOpen.value && !autoCollapsed.value) {

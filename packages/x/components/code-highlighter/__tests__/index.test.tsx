@@ -223,6 +223,46 @@ describe("CodeHighlighter", () => {
       );
     });
 
+    it("ignores startLineNumber while wrapping", async () => {
+      const wrapper = mount(CodeHighlighter, {
+        props: {
+          content: `line one\nline two`,
+          wrapLongLines: true,
+          startLineNumber: 10,
+        },
+      });
+
+      await flushPromises();
+
+      expect(wrapper.find(".antd-code-highlighter-line-numbers").exists()).toBe(
+        false,
+      );
+      expect(wrapper.text()).not.toContain("10");
+    });
+
+    it("injects a soft-wrap rule for the code element under the wrap modifier", async () => {
+      mount(CodeHighlighter, {
+        attachTo: document.body,
+        props: {
+          content: "const value = 1;",
+          wrapLongLines: true,
+        },
+      });
+
+      await flushPromises();
+
+      const css = Array.from(document.querySelectorAll("style"))
+        .map(style => style.textContent ?? "")
+        .join("\n")
+        .replace(/\s+/g, "");
+      const rule = css.match(
+        /\.antd-code-highlighter-wrap>pre>code\{([^}]*)\}/,
+      );
+      expect(rule).not.toBeNull();
+      expect(rule?.[1]).toContain("white-space:pre-wrap");
+      expect(rule?.[1]).toContain("overflow-wrap:anywhere");
+    });
+
     it("keeps the line-number gutter when wrapping is off", async () => {
       const wrapper = mount(CodeHighlighter, {
         props: {

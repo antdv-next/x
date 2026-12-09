@@ -87,7 +87,7 @@ export interface CodeHighlighterProps extends Omit<
    */
   theme?: "light" | "dark";
   /**
-   * 起始行号
+   * 起始行号。`wrapLongLines` 为 `true` 时不显示行号，此项不生效。
    */
   startLineNumber?: number;
   /**

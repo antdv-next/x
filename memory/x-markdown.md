@@ -905,3 +905,22 @@ escaping with the standard-entity baseline).
   widen the downstream `url` tokenizer to recover `（www.`; it would diverge
   from marked for a construct the spec excludes. Covering test: `parser.test.ts`
   "keeps marked's www prefix and honors the GFM option".
+
+#### 2026-12-09: the full-width wrapper wins over the ASCII-path CJK boundary
+
+- **Repro (#296):** `（https://example.com/a，b），继续`. The wrapper exception
+  (2026-11-26) trimmed the token to `https://example.com/a，b`, then the
+  linkify boundary (2026-12-04) cut it again at `，` because the prefix is an
+  ASCII URL with a path, so only `https://example.com/a` was linked.
+- **Ground truth:** ambiguous on its own; the browser accepts `，b` in the path
+  and marked links the whole run. The author's full-width pair is the only
+  explicit boundary in the input.
+- **Decision:** the two rules are exclusive. When the wrapper exception
+  applies, its token is final and is not passed to `trimCjkAutolinkBoundary`;
+  the linkify boundary only runs for unwrapped URLs (or when the wrapper
+  exception declines). This keeps the 2026-11-26 statement "everything inside
+  the matching pair stays" true for ASCII URLs too.
+- **Covering tests:** `parser.test.ts` -> `CJK autolinks` -> "keeps the exact
+  destination inside the wrapper" (`https://example.com/a，b`,
+  `https://example.com/path。说明`); the unwrapped `…/path，继续` cases still end
+  at the CJK punctuation.

@@ -810,5 +810,60 @@ describe("Mermaid", () => {
         expect(bodyChildren).not.toContain(staging);
       }
     });
+
+    it("should remove a pending staging element when unmounted before the render settles", async () => {
+      mermaidMock.render.mockImplementationOnce(
+        () => new Promise<{ svg: string }>(() => {}),
+      );
+
+      const wrapper = mount(Mermaid, {
+        props: {
+          content,
+        },
+      });
+      await flushPromises();
+
+      expect(mermaidMock.render).toHaveBeenCalledTimes(1);
+      const staging = mermaidMock.render.mock.calls[0]?.[2] as HTMLElement;
+      expect(staging.parentElement).toBe(document.body);
+
+      wrapper.unmount();
+
+      expect(staging.isConnected).toBe(false);
+      expect(Array.from(document.body.children)).not.toContain(staging);
+    });
+
+    it("should size the staging element to the body content box", async () => {
+      const clientWidth = vi
+        .spyOn(document.body, "clientWidth", "get")
+        .mockReturnValue(1000);
+      const originalPaddingLeft = document.body.style.paddingLeft;
+      const originalPaddingRight = document.body.style.paddingRight;
+      document.body.style.paddingLeft = "24px";
+      document.body.style.paddingRight = "16px";
+
+      let width: string | undefined;
+      mermaidMock.render.mockImplementationOnce(
+        (_id: string, _code: string, element: HTMLElement) => {
+          width = element.style.width;
+          return Promise.resolve({ svg: "<svg />" });
+        },
+      );
+
+      try {
+        mount(Mermaid, {
+          props: {
+            content,
+          },
+        });
+        await flushPromises();
+
+        expect(width).toBe("960px");
+      } finally {
+        clientWidth.mockRestore();
+        document.body.style.paddingLeft = originalPaddingLeft;
+        document.body.style.paddingRight = originalPaddingRight;
+      }
+    });
   });
 });

@@ -68,7 +68,7 @@ packageName: x-pro
 | rootClass           | 组件根元素 class                                           | `string`                 | -          | -    | ×        |
 | items               | 任务条目                                                   | `TodoItem[]`             | -          | -    | ×        |
 | title               | 头部标题                                                   | `string`                 | `'To-dos'` | -    | ✓        |
-| open                | 是否展开，受控，支持 `v-model:open`                        | `boolean`                | -          | -    | ✓        |
+| open                | 是否展开，受控，支持 `v-model:open`                        | `boolean`                | -          | -    | ×        |
 | defaultOpen         | 初始展开状态，非受控；未设置时挂载即全部终态会初始收起     | `boolean`                | `true`     | -    | ✓        |
 | collapseOnComplete  | 全部任务进入终态后是否自动折叠                             | `boolean`                | `true`     | -    | ✓        |
 | maxHeight           | 任务列表最大高度，单位 px，超出后滚动                      | `number`                 | `248`      | -    | ✓        |
