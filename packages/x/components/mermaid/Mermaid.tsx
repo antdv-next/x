@@ -316,6 +316,7 @@ const XMermaid = defineComponent({
     }
 
     let renderRequestId = 0;
+    let disposed = false;
     /** 渲染中的暂存节点；renderMermaid 一直不 settle 时由卸载兜底移除。 */
     const pendingStagings = new Set<HTMLElement>();
     // Advance only when a result commits or the graph is explicitly cleared,
@@ -335,6 +336,10 @@ const XMermaid = defineComponent({
         const parseResult = await parseMermaid(content, {
           suppressErrors: true,
         } as any);
+
+        // 卸载可能发生在等待 parse 期间：再建暂存节点就会没人收尾，
+        // 一旦随后的 render 不 settle，它会一直留在 body 下。
+        if (disposed) return;
 
         if (parseResult === false) {
           throw new Error("Invalid Mermaid syntax");
@@ -686,6 +691,7 @@ const XMermaid = defineComponent({
     );
 
     onBeforeUnmount(() => {
+      disposed = true;
       invalidateRender();
       pendingStagings.forEach(staging => staging.remove());
       pendingStagings.clear();

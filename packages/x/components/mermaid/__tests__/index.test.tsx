@@ -833,6 +833,24 @@ describe("Mermaid", () => {
       expect(Array.from(document.body.children)).not.toContain(staging);
     });
 
+    it("should not start rendering when unmounted while parse is pending", async () => {
+      const parseDeferred = deferred<boolean>();
+      mermaidMock.parse.mockReturnValueOnce(parseDeferred.promise);
+
+      const wrapper = mount(Mermaid, {
+        props: {
+          content,
+        },
+      });
+      await flushPromises();
+
+      wrapper.unmount();
+      parseDeferred.resolve(true);
+      await flushPromises();
+
+      expect(mermaidMock.render).not.toHaveBeenCalled();
+    });
+
     it("should size the staging element to the body content box", async () => {
       const clientWidth = vi
         .spyOn(document.body, "clientWidth", "get")
