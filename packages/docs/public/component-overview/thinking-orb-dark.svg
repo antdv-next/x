@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="160px" height="104px" viewBox="0 0 160 104" version="1.1" xmlns="http://www.w3.org/2000/svg">
+  <title>ThinkingOrb</title>
+  <rect x="8" y="8" width="144" height="88" rx="6" fill="#141414" stroke="#303030"/>
+  <circle cx="80" cy="52" r="28" fill="none" stroke="#595959" stroke-opacity="0.35"/>
+  <path d="M80 24 A28 28 0 0 1 107.0 44.8" fill="none" stroke="#1668DC" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="80.0" cy="24.0" r="4.4" fill="#1668DC"/>
+  <circle cx="99.8" cy="32.2" r="4.4" fill="#1668DC"/>
+  <circle cx="108.0" cy="52.0" r="3.6" fill="#595959"/>
+  <circle cx="99.8" cy="71.8" r="3.6" fill="#595959"/>
+  <circle cx="80.0" cy="80.0" r="3.6" fill="#595959"/>
+  <circle cx="60.2" cy="71.8" r="3.6" fill="#595959"/>
+  <circle cx="52.0" cy="52.0" r="3.6" fill="#595959"/>
+  <circle cx="60.2" cy="32.2" r="3.6" fill="#595959"/>
+  <circle cx="80" cy="52" r="5" fill="#1668DC" fill-opacity="0.6"/>
+</svg>

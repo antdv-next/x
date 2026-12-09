@@ -3,6 +3,7 @@
 // with, or synced to the Ant Design X upstream.
 import type { ComponentToken as MessageScrollerComponentToken } from "./message-scroller/style";
 import type { ComponentToken as QuestionnaireComponentToken } from "./questionnaire/style";
+import type { ComponentToken as ThinkingOrbComponentToken } from "./thinking-orb/style";
 import type { ComponentToken as TodoListComponentToken } from "./todo-list/style";
 
 declare module "antdv-next/theme/interface/components" {
@@ -10,6 +11,7 @@ declare module "antdv-next/theme/interface/components" {
     MessageScroller?: MessageScrollerComponentToken;
     TodoList?: TodoListComponentToken;
     Questionnaire?: QuestionnaireComponentToken;
+    ThinkingOrb?: ThinkingOrbComponentToken;
   }
 }
 
@@ -37,6 +39,7 @@ export type {
   MessageScrollerConfig,
   TodoListConfig,
   QuestionnaireConfig,
+  ThinkingOrbConfig,
   XProConfigContextProps,
   XProProviderEmits,
   XProProviderProps,
@@ -65,6 +68,7 @@ export type {
   MessageScrollerLocale,
   TodoListLocale,
   QuestionnaireLocale,
+  ThinkingOrbLocale,
   XProLocale,
 } from "./locale/types";
 
@@ -76,3 +80,11 @@ export {
   isAnswered,
   resolveSubmitGate,
 } from "./questionnaire/utils";
+
+export { ThinkingOrb } from "./thinking-orb";
+export type {
+  ThinkingOrbActivity,
+  ThinkingOrbProps,
+  ThinkingOrbRef,
+  ThinkingOrbSize,
+} from "./thinking-orb";
