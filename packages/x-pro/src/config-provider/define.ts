@@ -8,6 +8,7 @@ import type {
   MessageScrollerProps,
 } from "../message-scroller/types";
 import type { QuestionnaireProps } from "../questionnaire/types";
+import type { ThinkingOrbProps } from "../thinking-orb/types";
 import type {
   TodoListClassNamesType,
   TodoListProps,
@@ -56,16 +57,31 @@ export interface QuestionnaireConfig extends Pick<
   style?: CSSProperties;
 }
 
+/**
+ * ThinkingOrb 的包级默认配置。
+ *
+ * 刻意不含 `activity` 与 `paused`：它们是每个实例各自的运行时状态。
+ */
+export interface ThinkingOrbConfig extends Pick<
+  ThinkingOrbProps,
+  "size" | "speed"
+> {
+  class?: string;
+  style?: CSSProperties;
+}
+
 export interface XProConfigContextProps {
   questionnaire?: QuestionnaireConfig;
   messageScroller?: MessageScrollerConfig;
   todoList?: TodoListConfig;
+  thinkingOrb?: ThinkingOrbConfig;
 }
 
 export const X_PRO_CONFIG_KEYS = [
   "messageScroller",
   "todoList",
   "questionnaire",
+  "thinkingOrb",
 ] as const satisfies readonly (keyof XProConfigContextProps)[];
 
 export interface XProProviderProps

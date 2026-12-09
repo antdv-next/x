@@ -442,4 +442,21 @@ export const componentOverviewItems: ComponentOverviewItem[] = [
     cover: "/component-overview/questionnaire.svg",
     coverDark: "/component-overview/questionnaire-dark.svg",
   },
+  {
+    slug: "thinking-orb",
+    path: "/pro/thinking-orb",
+    title: "ThinkingOrb",
+    subtitle: { "zh-CN": "思考球" },
+    description: {
+      "zh-CN":
+        "用一个稳定的图形表达 Agent 正在思考、搜索、执行、回应等持续活动。",
+      "en-US":
+        "One stable figure that shows whether an agent is thinking, searching, working or responding.",
+    },
+    group: { "zh-CN": "通用", "en-US": "Common" },
+    groupOrder: 0,
+    section: "pro",
+    cover: "/component-overview/thinking-orb.svg",
+    coverDark: "/component-overview/thinking-orb-dark.svg",
+  },
 ];

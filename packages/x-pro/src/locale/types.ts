@@ -25,6 +25,17 @@ export interface TodoListLocale {
   statusCancelled: string;
 }
 
+export interface ThinkingOrbLocale {
+  /** 各 Activity 的默认无障碍文本 */
+  thinking: string;
+  searching: string;
+  solving: string;
+  working: string;
+  connecting: string;
+  listening: string;
+  responding: string;
+}
+
 export interface QuestionnaireLocale {
   title: string;
   progress: string;
@@ -61,4 +72,5 @@ export interface XProLocale extends AntLocale {
   MessageScroller?: MessageScrollerLocale;
   TodoList?: TodoListLocale;
   Questionnaire?: QuestionnaireLocale;
+  ThinkingOrb?: ThinkingOrbLocale;
 }

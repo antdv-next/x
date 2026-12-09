@@ -60,6 +60,7 @@ export type {
   MessageScrollerConfig,
   TodoListConfig,
   QuestionnaireConfig,
+  ThinkingOrbConfig,
   XProConfigContextProps,
   XProProviderEmits,
   XProProviderProps,

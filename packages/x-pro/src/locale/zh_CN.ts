@@ -50,6 +50,15 @@ const xProLocale = {
     statusCompleted: "已完成",
     statusCancelled: "已取消",
   },
+  ThinkingOrb: {
+    thinking: "正在思考",
+    searching: "正在搜索",
+    solving: "正在求解",
+    working: "正在执行",
+    connecting: "正在连接",
+    listening: "正在聆听",
+    responding: "正在回应",
+  },
 } satisfies XProLocale;
 
 export default xProLocale;

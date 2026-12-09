@@ -50,6 +50,15 @@ const xProLocale = {
     statusCompleted: "Completed",
     statusCancelled: "Cancelled",
   },
+  ThinkingOrb: {
+    thinking: "Thinking",
+    searching: "Searching",
+    solving: "Solving",
+    working: "Working",
+    connecting: "Connecting",
+    listening: "Listening",
+    responding: "Responding",
+  },
 } satisfies XProLocale;
 
 export default xProLocale;

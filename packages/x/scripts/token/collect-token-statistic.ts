@@ -72,6 +72,7 @@ const ComponentCustomizeRender: Record<string, RenderFn> = {
     h(CodeHighlighter, { content: "const a = 1;" }),
   MessageScroller: MessageScroller => h(MessageScroller),
   TodoList: TodoList => h(TodoList, { items: [] }),
+  ThinkingOrb: ThinkingOrb => h(ThinkingOrb),
   Questionnaire: Questionnaire =>
     h(Questionnaire, {
       payload: {
