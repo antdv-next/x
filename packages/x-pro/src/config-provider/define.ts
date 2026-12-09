@@ -67,7 +67,7 @@ export interface QuestionnaireConfig extends Pick<
  */
 export interface ThinkingOrbConfig extends Pick<
   ThinkingOrbProps,
-  "size" | "speed"
+  "size" | "speed" | "density" | "classes" | "styles"
 > {
   class?: string;
   style?: CSSProperties;

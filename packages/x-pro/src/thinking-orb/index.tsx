@@ -22,10 +22,12 @@ import {
   resolveAttrClass,
   resolveAttrStyle,
 } from "../_util/attrs";
+import { useMergeSemantic } from "../_util/semantic";
 import { useXProComponentConfig } from "../config-provider";
 import enUSLocale from "../locale/en_US";
 import { useInternalToken } from "../theme/useToken";
 import { isOrbActivity } from "./engine/activities";
+import { clampDensity } from "./engine/geometry";
 import { clampSpeed, useOrbRenderer } from "./hooks/useOrbRenderer";
 import useStyle from "./style";
 import { prepareComponentToken } from "./style/token";
@@ -102,11 +104,19 @@ const ThinkingOrb = defineComponent<
           componentToken.value.motionSpeed,
       ),
     );
+    const mergedDensity = computed(() =>
+      clampDensity(props.density ?? xProConfig.value.density),
+    );
     const mergedPaused = computed(() => props.paused === true);
     const palette = computed<OrbPalette>(() => ({
-      dotColor: componentToken.value.dotColor,
-      activeColor: componentToken.value.activeColor,
+      dotColor: props.dotColor || componentToken.value.dotColor,
+      activeColor: props.activeColor || componentToken.value.activeColor,
     }));
+    const [classes, styles] = useMergeSemantic(
+      computed(() => [xProConfig.value.classes, props.classes]),
+      computed(() => [xProConfig.value.styles, props.styles]),
+      computed(() => ({ props })),
+    );
     const orbDirection = computed<1 | -1>(() =>
       direction.value === "rtl" ? -1 : 1,
     );
@@ -117,6 +127,7 @@ const ThinkingOrb = defineComponent<
     useOrbRenderer(canvasRef, {
       activity: mergedActivity,
       speed: mergedSpeed,
+      density: mergedDensity,
       paused: mergedPaused,
       size: pixelSize,
       palette,
@@ -162,6 +173,7 @@ const ThinkingOrb = defineComponent<
             rootCls.value,
             props.rootClass,
             xProConfig.value.class,
+            classes.value.root,
             resolveAttrClass(attrs.class),
           )}
           style={[
@@ -172,6 +184,7 @@ const ThinkingOrb = defineComponent<
                   width: `${pixelSize.value}px`,
                   height: `${pixelSize.value}px`,
                 },
+            styles.value.root,
             resolveAttrStyle(attrs.style),
           ]}
         >
@@ -193,11 +206,15 @@ const ThinkingOrb = defineComponent<
 
 export type {
   ThinkingOrbActivity,
+  ThinkingOrbClassNamesType,
   ThinkingOrbEmits,
   ThinkingOrbProps,
   ThinkingOrbRef,
+  ThinkingOrbSemanticClassNames,
+  ThinkingOrbSemanticStyles,
   ThinkingOrbSize,
   ThinkingOrbSlots,
+  ThinkingOrbStylesType,
 } from "./types";
 export default ThinkingOrb;
 export { ThinkingOrb };

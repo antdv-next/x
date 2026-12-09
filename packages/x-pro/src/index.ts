@@ -84,7 +84,11 @@ export {
 export { ThinkingOrb } from "./thinking-orb";
 export type {
   ThinkingOrbActivity,
+  ThinkingOrbClassNamesType,
   ThinkingOrbProps,
   ThinkingOrbRef,
+  ThinkingOrbSemanticClassNames,
+  ThinkingOrbSemanticStyles,
   ThinkingOrbSize,
+  ThinkingOrbStylesType,
 } from "./thinking-orb";
