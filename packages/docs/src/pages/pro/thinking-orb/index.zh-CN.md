@@ -2,7 +2,7 @@
 title: ThinkingOrb
 subtitle: 思考球
 description: 一颗持续转动的点阵球，用同一种形态表达 Agent 正在思考、搜索、求解、执行、连接、聆听还是回应；切换阶段时图形保持连续。
-order: 5
+order: 6
 packageName: x-pro
 ---
 
@@ -36,20 +36,20 @@ packageName: x-pro
 
 标注 ✓ 的属性支持通过 `XProProvider` 的 `thinkingOrb` 全局配置。
 
-| 参数        | 说明                                     | 类型                                                                                                 | 默认值                 | 版本 | 全局配置 |
-| ----------- | ---------------------------------------- | ---------------------------------------------------------------------------------------------------- | ---------------------- | ---- | -------- |
-| activity    | 当前持续活动                             | `'thinking' \| 'searching' \| 'solving' \| 'working' \| 'connecting' \| 'listening' \| 'responding'` | `'thinking'`           | -    | ×        |
-| size        | 尺寸；`inline` 为 20px，`avatar` 为 64px | `'inline' \| 'avatar' \| number`                                                                     | `'avatar'`             | -    | ✓        |
-| speed       | 动画速度倍率，限制在 0.25–4              | `number`                                                                                             | Token `motionSpeed`    | -    | ✓        |
-| density     | 点阵密度倍率，限制在 0.5–2               | `number`                                                                                             | `1`                    | -    | ✓        |
-| dotColor    | 基础点阵颜色，覆盖 Token `dotColor`      | `string`                                                                                             | Token `dotColor`       | -    | ×        |
-| activeColor | 活动信号颜色，覆盖 Token `activeColor`   | `string`                                                                                             | Token `activeColor`    | -    | ×        |
-| paused      | 暂停，并停在当前 Activity 的代表帧       | `boolean`                                                                                            | `false`                | -    | ×        |
-| ariaLabel   | 覆盖默认的无障碍文本                     | `string`                                                                                             | 按 Activity 本地化生成 | -    | ×        |
-| classes     | 语义化 className；仅根节点 `root`        | `ThinkingOrbClassNamesType`                                                                          | -                      | -    | ✓        |
-| styles      | 语义化 style；仅根节点 `root`            | `ThinkingOrbStylesType`                                                                              | -                      | -    | ✓        |
-| prefixCls   | 组件样式前缀                             | `string`                                                                                             | -                      | -    | ×        |
-| rootClass   | 根元素 class                             | `string`                                                                                             | -                      | -    | ×        |
+| 参数        | 说明                                                                                 | 类型                                                                                                 | 默认值                 | 版本 | 全局配置 |
+| ----------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- | ---------------------- | ---- | -------- |
+| activity    | 当前持续活动                                                                         | `'thinking' \| 'searching' \| 'solving' \| 'working' \| 'connecting' \| 'listening' \| 'responding'` | `'thinking'`           | -    | ×        |
+| size        | 尺寸；`inline` 为 20px，`avatar` 为 64px                                             | `'inline' \| 'avatar' \| number`                                                                     | `'avatar'`             | -    | ✓        |
+| speed       | 动画速度倍率，限制在 0.25–4                                                          | `number`                                                                                             | Token `motionSpeed`    | -    | ✓        |
+| density     | 点阵密度倍率，限制在 0.5–2；提高密度会增加点数并缩小点半径，点数仍受 24–320 上限约束 | `number`                                                                                             | `1`                    | -    | ✓        |
+| dotColor    | 基础点阵颜色，覆盖 Token `dotColor`                                                  | `string`                                                                                             | Token `dotColor`       | -    | ×        |
+| activeColor | 活动信号颜色，覆盖 Token `activeColor`                                               | `string`                                                                                             | Token `activeColor`    | -    | ×        |
+| paused      | 暂停，并停在当前 Activity 的代表帧                                                   | `boolean`                                                                                            | `false`                | -    | ×        |
+| ariaLabel   | 覆盖默认的无障碍文本                                                                 | `string`                                                                                             | 按 Activity 本地化生成 | -    | ×        |
+| classes     | 语义化 className；仅根节点 `root`                                                    | `ThinkingOrbClassNamesType`                                                                          | -                      | -    | ✓        |
+| styles      | 语义化 style；仅根节点 `root`                                                        | `ThinkingOrbStylesType`                                                                              | -                      | -    | ✓        |
+| prefixCls   | 组件样式前缀                                                                         | `string`                                                                                             | -                      | -    | ×        |
+| rootClass   | 根元素 class                                                                         | `string`                                                                                             | -                      | -    | ×        |
 
 组件不提供事件和插槽。
 

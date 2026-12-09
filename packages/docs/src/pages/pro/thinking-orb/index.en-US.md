@@ -1,7 +1,7 @@
 ---
 title: ThinkingOrb
 description: A slowly turning dot-lattice sphere that shows whether an agent is thinking, searching, solving, working, connecting, listening or responding, and keeps one continuous figure as the phase changes.
-order: 5
+order: 6
 packageName: x-pro
 ---
 
@@ -35,20 +35,20 @@ packageName: x-pro
 
 Properties marked ✓ can be configured globally through `thinkingOrb` on `XProProvider`.
 
-| Property    | Description                                          | Type                                                                                                 | Default                | Version | Global |
-| ----------- | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ---------------------- | ------- | ------ |
-| activity    | Current ongoing activity                             | `'thinking' \| 'searching' \| 'solving' \| 'working' \| 'connecting' \| 'listening' \| 'responding'` | `'thinking'`           | -       | ×      |
-| size        | Size; `inline` is 20px, `avatar` is 64px             | `'inline' \| 'avatar' \| number`                                                                     | `'avatar'`             | -       | ✓      |
-| speed       | Animation speed multiplier, clamped to 0.25–4        | `number`                                                                                             | token `motionSpeed`    | -       | ✓      |
-| density     | Lattice density multiplier, clamped to 0.5–2         | `number`                                                                                             | `1`                    | -       | ✓      |
-| dotColor    | Base lattice color, overrides the `dotColor` token   | `string`                                                                                             | token `dotColor`       | -       | ×      |
-| activeColor | Signal color, overrides the `activeColor` token      | `string`                                                                                             | token `activeColor`    | -       | ×      |
-| paused      | Pause on the current activity's representative frame | `boolean`                                                                                            | `false`                | -       | ×      |
-| ariaLabel   | Override the default accessible label                | `string`                                                                                             | localized per activity | -       | ×      |
-| classes     | Semantic class names; only `root` on the single node | `ThinkingOrbClassNamesType`                                                                          | -                      | -       | ✓      |
-| styles      | Semantic styles; only `root` on the single node      | `ThinkingOrbStylesType`                                                                              | -                      | -       | ✓      |
-| prefixCls   | Style prefix                                         | `string`                                                                                             | -                      | -       | ×      |
-| rootClass   | Root element class                                   | `string`                                                                                             | -                      | -       | ×      |
+| Property    | Description                                                                                                                          | Type                                                                                                 | Default                | Version | Global |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- | ---------------------- | ------- | ------ |
+| activity    | Current ongoing activity                                                                                                             | `'thinking' \| 'searching' \| 'solving' \| 'working' \| 'connecting' \| 'listening' \| 'responding'` | `'thinking'`           | -       | ×      |
+| size        | Size; `inline` is 20px, `avatar` is 64px                                                                                             | `'inline' \| 'avatar' \| number`                                                                     | `'avatar'`             | -       | ✓      |
+| speed       | Animation speed multiplier, clamped to 0.25–4                                                                                        | `number`                                                                                             | token `motionSpeed`    | -       | ✓      |
+| density     | Lattice density multiplier, clamped to 0.5–2; raises the dot count and shrinks the dot radius, with the count still capped at 24–320 | `number`                                                                                             | `1`                    | -       | ✓      |
+| dotColor    | Base lattice color, overrides the `dotColor` token                                                                                   | `string`                                                                                             | token `dotColor`       | -       | ×      |
+| activeColor | Signal color, overrides the `activeColor` token                                                                                      | `string`                                                                                             | token `activeColor`    | -       | ×      |
+| paused      | Pause on the current activity's representative frame                                                                                 | `boolean`                                                                                            | `false`                | -       | ×      |
+| ariaLabel   | Override the default accessible label                                                                                                | `string`                                                                                             | localized per activity | -       | ×      |
+| classes     | Semantic class names; only `root` on the single node                                                                                 | `ThinkingOrbClassNamesType`                                                                          | -                      | -       | ✓      |
+| styles      | Semantic styles; only `root` on the single node                                                                                      | `ThinkingOrbStylesType`                                                                              | -                      | -       | ✓      |
+| prefixCls   | Style prefix                                                                                                                         | `string`                                                                                             | -                      | -       | ×      |
+| rootClass   | Root element class                                                                                                                   | `string`                                                                                             | -                      | -       | ×      |
 
 The component has no events or slots.
 

@@ -697,6 +697,61 @@ describe("ThinkingOrb", () => {
     wrapper.unmount();
   });
 
+  it("merges provider and prop classes/styles and applies the instance props", () => {
+    const baseline = mount(ThinkingOrb, { props: { size: 40, paused: true } });
+    const baselineDots =
+      lastFrame(canvasOf(baseline)).match(/^arc\(/gm)?.length ?? 0;
+    baseline.unmount();
+
+    const wrapper = mount(
+      defineComponent({
+        setup: () => () =>
+          h(
+            XProProvider,
+            {
+              thinkingOrb: {
+                density: 2,
+                classes: { root: "provider-root" },
+                styles: { root: { opacity: 0.5 } },
+              },
+              theme: {
+                components: {
+                  ThinkingOrb: { dotColor: "#111111", activeColor: "#222222" },
+                },
+              },
+            },
+            () =>
+              h(ThinkingOrb, {
+                size: 40,
+                paused: true,
+                dotColor: "#ff0000",
+                activeColor: "#00ff00",
+                classes: { root: "prop-root" },
+                styles: { root: { marginTop: "3px" } },
+              }),
+          ),
+      }),
+    );
+
+    const canvas = wrapper.find("canvas");
+    const element = canvas.element as HTMLCanvasElement;
+    expect(canvas.classes()).toEqual(
+      expect.arrayContaining(["provider-root", "prop-root"]),
+    );
+    expect(element.style.opacity).toBe("0.5");
+    expect(element.style.marginTop).toBe("3px");
+
+    const frame = lastFrame(canvasOf(wrapper));
+    // 实例 props 覆盖组件 Token。
+    expect(frame).toContain("#ff0000");
+    expect(frame).toContain("#00ff00");
+    expect(frame).not.toContain("#111111");
+    expect(frame).not.toContain("#222222");
+    // density 从 provider 读取：40px 默认 160 个点，密度 2 时翻倍到上限 320。
+    expect(frame.match(/^arc\(/gm)?.length ?? 0).toBeGreaterThan(baselineDots);
+    wrapper.unmount();
+  });
+
   it("animates while visible and pauses when hidden or off-screen", () => {
     const wrapper = mount(ThinkingOrb, { props: { activity: "working" } });
     const canvas = canvasOf(wrapper);
