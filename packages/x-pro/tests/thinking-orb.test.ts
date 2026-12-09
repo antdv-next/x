@@ -12,7 +12,20 @@ import {
   writeActivityFrame,
 } from "../src/thinking-orb/engine/activities";
 import { getClockListenerCount } from "../src/thinking-orb/engine/clock";
-import { createFrame, getGeometry } from "../src/thinking-orb/engine/geometry";
+import {
+  createFrame,
+  getGeometry,
+  resetFrame,
+} from "../src/thinking-orb/engine/geometry";
+import { VIEW_EXTENT } from "../src/thinking-orb/engine/paint";
+import {
+  depthAlpha,
+  depthScale,
+  MAX_YAW,
+  projectFrame,
+  rotateToView,
+  setCamera,
+} from "../src/thinking-orb/engine/projection";
 
 /**
  * jsdom 没有 Canvas 实现：这里用一个记录所有调用与属性写入的假 2D 上下文，
@@ -154,38 +167,197 @@ function canvasOf(wrapper: ReturnType<typeof mount>) {
   return wrapper.find("canvas").element as HTMLCanvasElement;
 }
 
+const DETAILS = ["compact", "full"] as const;
+
+/** 一帧在世界空间里的完整签名：节点、偏航与覆盖层。 */
+function signature(frame: ReturnType<typeof createFrame>) {
+  const parts: number[] = [frame.yaw, frame.coreScale, frame.coreActive];
+  for (let i = 0; i < frame.nodeCount; i++) {
+    parts.push(
+      frame.nodeX[i]!,
+      frame.nodeY[i]!,
+      frame.nodeZ[i]!,
+      frame.nodeActive[i]!,
+    );
+  }
+  parts.push(
+    ...frame.segments.subarray(0, frame.segmentCount * 7),
+    ...frame.curves.subarray(0, frame.curveCount * 13),
+  );
+  return parts.map(value => value.toFixed(3)).join(",");
+}
+
 describe("ThinkingOrb engine", () => {
   it("loops seamlessly and deterministically for every activity", () => {
-    for (const detail of ["compact", "full"] as const) {
+    for (const detail of DETAILS) {
       const geometry = getGeometry(detail);
       for (const activity of ORB_ACTIVITY_NAMES) {
         const { period } = ORB_ACTIVITIES[activity];
+        expect(period).toBeGreaterThanOrEqual(2.4);
+        expect(period).toBeLessThanOrEqual(3.6);
         const start = createFrame();
         const end = createFrame();
         const again = createFrame();
         writeActivityFrame(start, geometry, activity, 0);
         writeActivityFrame(end, geometry, activity, period * 3);
         writeActivityFrame(again, geometry, activity, 0);
-        expect([...start.nodeX]).toEqual([...again.nodeX]);
+        expect(signature(again)).toBe(signature(start));
         for (let i = 0; i < start.nodeCount; i++) {
           expect(end.nodeX[i]).toBeCloseTo(start.nodeX[i]!, 4);
           expect(end.nodeY[i]).toBeCloseTo(start.nodeY[i]!, 4);
+          expect(end.nodeZ[i]).toBeCloseTo(start.nodeZ[i]!, 4);
           expect(end.nodeActive[i]).toBeCloseTo(start.nodeActive[i]!, 4);
         }
+        expect(end.yaw).toBeCloseTo(start.yaw, 4);
         expect(end.segmentCount).toBe(start.segmentCount);
-        expect(end.ringCount).toBe(start.ringCount);
+        expect(end.curveCount).toBe(start.curveCount);
       }
     }
   });
 
-  it("uses a reduced geometry at compact size", () => {
-    expect(getGeometry("compact").nodes.length).toBeLessThan(
-      getGeometry("full").nodes.length,
-    );
+  it("places nodes evenly on the unit sphere", () => {
+    const full = getGeometry("full");
+    const compact = getGeometry("compact");
+    expect(full.nodes).toHaveLength(12);
+    expect(compact.nodes).toHaveLength(6);
+    for (const [geometry, minAngle] of [
+      [full, 63],
+      [compact, 89],
+    ] as const) {
+      const { nodes } = geometry;
+      for (let i = 0; i < nodes.length; i++) {
+        const a = nodes[i]!;
+        expect(Math.hypot(a.x, a.y, a.z)).toBeCloseTo(1, 6);
+        for (let j = i + 1; j < nodes.length; j++) {
+          const b = nodes[j]!;
+          const angle =
+            (Math.acos(
+              Math.min(1, Math.max(-1, a.x * b.x + a.y * b.y + a.z * b.z)),
+            ) *
+              180) /
+            Math.PI;
+          expect(angle).toBeGreaterThan(minAngle);
+        }
+      }
+      // 每个节点都有对径节点：thinking 的试探轴成立。
+      expect(geometry.axes).toHaveLength(nodes.length / 2);
+    }
+    // 骨架：full 为赤道 + 两条正交经线，compact 只留赤道并补外轮廓。
+    expect(full.skeleton).toHaveLength(3);
+    const [, m1, m2] = full.skeleton;
+    expect(
+      m1!.v[0] * m2!.v[0] + m1!.v[1] * m2!.v[1] + m1!.v[2] * m2!.v[2],
+    ).toBeCloseTo(0, 6);
+    expect(compact.skeleton).toHaveLength(1);
+    expect(compact.rim).toBe(true);
+  });
+
+  it("sorts nodes back to front within every frame", () => {
+    for (const detail of DETAILS) {
+      const geometry = getGeometry(detail);
+      for (const activity of ORB_ACTIVITY_NAMES) {
+        const { period } = ORB_ACTIVITIES[activity];
+        const frame = createFrame();
+        for (let step = 0; step < 24; step++) {
+          writeActivityFrame(frame, geometry, activity, (period * step) / 24);
+          projectFrame(frame);
+          const seen = new Set<number>();
+          for (let k = 0; k < frame.nodeCount; k++) {
+            seen.add(frame.order[k]!);
+            if (k > 0) {
+              expect(frame.depth[frame.order[k]!]).toBeGreaterThanOrEqual(
+                frame.depth[frame.order[k - 1]!]!,
+              );
+            }
+          }
+          expect(seen.size).toBe(frame.nodeCount);
+        }
+      }
+    }
+  });
+
+  it("scales and fades nodes with depth", () => {
+    expect(depthScale(1) / depthScale(-1)).toBeGreaterThanOrEqual(1.6);
+    expect(depthAlpha(1)).toBe(1);
+    expect(depthAlpha(1) - depthAlpha(-1)).toBeGreaterThan(0.5);
+    // 超出球面（汇聚前、波纹）的点不会继续放大或变得比 1 更亮。
+    expect(depthScale(1.4)).toBe(depthScale(1));
+    expect(depthAlpha(-1.4)).toBe(depthAlpha(-1));
+  });
+
+  it("keeps spherical distances under the orthographic projection", () => {
+    const { nodes } = getGeometry("full");
+    const camera = { cosYaw: 1, sinYaw: 0 };
+    const a = new Float32Array(3);
+    const b = new Float32Array(3);
+    for (const yaw of [-MAX_YAW, -0.2, 0, 0.31, MAX_YAW]) {
+      setCamera(camera, yaw);
+      for (let i = 0; i < nodes.length; i++) {
+        for (let j = i + 1; j < nodes.length; j++) {
+          const p = nodes[i]!;
+          const q = nodes[j]!;
+          rotateToView(camera, p.x, p.y, p.z, a);
+          rotateToView(camera, q.x, q.y, q.z, b);
+          expect(
+            Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!),
+          ).toBeCloseTo(Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z), 5);
+        }
+      }
+    }
+    // 固定仰角让赤道投影为椭圆：赤道上正前方的点落在球心下方。
+    setCamera(camera, 0);
+    rotateToView(camera, 0, 0, 1, a);
+    expect(a[1]).toBeGreaterThan(0.25);
+    expect(a[1]).toBeLessThan(0.4);
+  });
+
+  it("sways within ±30° instead of spinning", () => {
+    for (const activity of ORB_ACTIVITY_NAMES) {
+      const { period } = ORB_ACTIVITIES[activity];
+      const frame = createFrame();
+      let min = Infinity;
+      let max = -Infinity;
+      for (let step = 0; step <= 48; step++) {
+        writeActivityFrame(
+          frame,
+          getGeometry("full"),
+          activity,
+          (period * step) / 48,
+        );
+        min = Math.min(min, frame.yaw);
+        max = Math.max(max, frame.yaw);
+      }
+      expect(max).toBeCloseTo(MAX_YAW, 2);
+      expect(min).toBeCloseTo(-MAX_YAW, 2);
+    }
+    expect(MAX_YAW).toBeCloseTo(Math.PI / 6, 6);
+  });
+
+  it("moves differently on the sphere for each activity", () => {
+    const geometry = getGeometry("full");
+    const yawFree = (activity: (typeof ORB_ACTIVITY_NAMES)[number]) => {
+      const { period } = ORB_ACTIVITIES[activity];
+      const frame = createFrame();
+      const samples: string[] = [];
+      for (let step = 0; step < 8; step++) {
+        writeActivityFrame(frame, geometry, activity, (period * step) / 8);
+        // 去掉偏航：比较的是球面上的运动本身，而不是「球在转」。
+        frame.yaw = 0;
+        samples.push(signature(frame));
+      }
+      return samples.join("|");
+    };
+    const motions = ORB_ACTIVITY_NAMES.map(yawFree);
+    expect(new Set(motions).size).toBe(ORB_ACTIVITY_NAMES.length);
+    // 每种 Activity 在一个周期内都真的有球面上的变化。
+    for (const activity of ORB_ACTIVITY_NAMES) {
+      const samples = yawFree(activity).split("|");
+      expect(new Set(samples).size, activity).toBeGreaterThan(1);
+    }
   });
 
   it("gives every activity a representative frame with a visible signal", () => {
-    for (const detail of ["compact", "full"] as const) {
+    for (const detail of DETAILS) {
       const geometry = getGeometry(detail);
       for (const activity of ORB_ACTIVITY_NAMES) {
         const frame = createFrame();
@@ -195,9 +367,49 @@ describe("ThinkingOrb engine", () => {
           activity,
           representativeTime(activity),
         );
-        const overlays = frame.segmentCount + frame.ringCount + frame.arcCount;
+        const overlays = frame.segmentCount + frame.curveCount;
         const lit = [...frame.nodeActive].some(value => value > 0.3);
-        expect(overlays > 0 || lit, `${detail}/${activity}`).toBe(true);
+        expect(overlays > 0 && lit, `${detail}/${activity}`).toBe(true);
+      }
+    }
+  });
+
+  it("keeps the compact orb readable at 20px", () => {
+    const geometry = getGeometry("compact");
+    const frame = createFrame();
+    // 静止轮廓在整个偏航范围内节点两两不重叠。
+    for (let step = -6; step <= 6; step++) {
+      resetFrame(frame, geometry);
+      frame.yaw = (MAX_YAW * step) / 6;
+      projectFrame(frame);
+      for (let i = 0; i < frame.nodeCount; i++) {
+        for (let j = i + 1; j < frame.nodeCount; j++) {
+          const gap = Math.hypot(
+            frame.screenX[i]! - frame.screenX[j]!,
+            frame.screenY[i]! - frame.screenY[j]!,
+          );
+          const radii =
+            geometry.nodeRadius *
+            (depthScale(frame.depth[i]!) + depthScale(frame.depth[j]!));
+          expect(gap).toBeGreaterThan(radii);
+        }
+      }
+    }
+    // 所有 Activity 的整个周期都不溢出画布。
+    for (const detail of DETAILS) {
+      const g = getGeometry(detail);
+      for (const activity of ORB_ACTIVITY_NAMES) {
+        const { period } = ORB_ACTIVITIES[activity];
+        for (let step = 0; step < 32; step++) {
+          writeActivityFrame(frame, g, activity, (period * step) / 32);
+          projectFrame(frame);
+          for (let i = 0; i < frame.nodeCount; i++) {
+            const reach =
+              Math.hypot(frame.screenX[i]!, frame.screenY[i]!) +
+              g.nodeRadius * frame.nodeScale[i]! * depthScale(frame.depth[i]!);
+            expect(reach, `${detail}/${activity}`).toBeLessThan(VIEW_EXTENT);
+          }
+        }
       }
     }
   });
@@ -370,8 +582,10 @@ describe("ThinkingOrb", () => {
     expect(getClockListenerCount()).toBe(1);
     advance(96);
     const middle = lastFrame(canvas);
-    // 8 个节点 + 中心核都仍在绘制。
-    expect(middle.match(/^fill\(\)$/gm)?.length ?? 0).toBeGreaterThanOrEqual(9);
+    // 12 个节点 + 中心核都仍在绘制。
+    expect(middle.match(/^fill\(\)$/gm)?.length ?? 0).toBeGreaterThanOrEqual(
+      13,
+    );
     advance(400);
     expect(getClockListenerCount()).toBe(0);
     expect(wrapper.find("canvas").attributes("data-activity")).toBe(

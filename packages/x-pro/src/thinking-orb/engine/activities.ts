@@ -1,173 +1,207 @@
 import type {
   OrbActivity,
   OrbActivityDefinition,
+  OrbCircle,
   OrbFrame,
   OrbGeometry,
 } from "./types";
 
 import {
   bump,
+  placeNode,
   pulse,
-  pushArc,
-  pushRing,
+  pushCurve,
+  pushNodeSegment,
   pushSegment,
   resetFrame,
   smoothstep,
   TAU,
   wrap,
 } from "./geometry";
+import { MAX_YAW } from "./projection";
 
-/**
- * 七种 Activity 的时间函数。
- *
- * 视觉概念「星格」（Lattice）：一圈等距节点、一个中心核、一条极淡的骨架圆。
- * 每种 Activity 只改变「信号在这套固定结构上怎样流动」，而不更换结构本身：
- *
- * - thinking：信号从中心核沿一对对称辐条向外试探，辐条成对轮转——内部在形成想法；
- * - searching：一条水平扫描线自上而下扫过，经过的节点被点亮——遍历资料；
- * - solving：节点离开原位、彼此牵连成乱序结构，再逐个归位并闪一下——方案逐渐成形；
- * - working：一段弧形信号沿骨架圆持续推进，经过的节点被点亮——沿固定路径执行；
- * - connecting：节点从外侧汇聚到环上，相邻节点依次连成闭环，最后接通中心——建立连接；
- * - listening：中心核收敛、骨架圆向外泛起波纹，节点随波纹轻微起伏——等待输入；
- * - responding：节点按书写方向从起始侧依次点亮并彼此相连，中心核向终止侧送出信号——流式展开。
- *
- * 区分依赖几何形态（辐条 / 横线 / 位移 / 弧 / 闭环 / 波纹 / 方向推进），颜色只用于强调信号。
- * 所有函数都是周期位置 `t` 的纯函数，不使用随机数，`t = 0` 与 `t = 1` 结果一致。
- */
+// 七种 Activity 的时间函数。
+//
+// 视觉概念「球面星格」：球面上均匀分布的节点、球心的中心核、几条极淡的骨架大圆。
+// 整颗球只在 ±30° 内缓慢往复偏航（不整圈自转），每种 Activity 改变的是
+// 「信号在球面上怎样流动」：
+//
+// - thinking：中心核沿一对对径轴同时向两侧试探，信号到达球面处点亮节点及其近邻，轴成对轮转；
+// - searching：一条纬度带自北向南扫过球面（投影为一圈移动的椭圆），带内节点点亮；
+// - solving：节点沿径向离开球面、绕极轴错位并互相牵连，再逐个归位并闪一下；
+// - working：一段弧信号沿一条倾斜的大圆轨道推进，靠近轨道的节点依次点亮；
+// - connecting：节点从球外沿径向汇聚到球面，沿相邻边连成闭环，最后接通中心；
+// - listening：径向波纹从球面沿赤道面向外扩散，节点随之沿径向轻微起伏；
+// - responding：一条经线按书写方向扫过前半球，节点依次点亮并连成折线，中心核向终止侧送出信号。
+//
+// 区分依赖几何形态（对径轴 / 纬度带 / 径向位移 / 倾斜轨道 / 闭环 / 波纹 / 经线），
+// 颜色只用于强调信号。所有函数都是周期位置 `t` 的纯函数，不使用随机数。
+
+function dot3(frame: OrbFrame, i: number, v: readonly number[]) {
+  return (
+    frame.nodeX[i]! * v[0]! + frame.nodeY[i]! * v[1]! + frame.nodeZ[i]! * v[2]!
+  );
+}
+
+const THINKING_PROBES = 6;
 
 const thinking: OrbActivityDefinition = {
   period: 3.2,
-  // 一对辐条正处于最亮处。
-  representative: 0.125,
+  // 第一条试探轴正处于最亮处。
+  representative: 0.5 / THINKING_PROBES,
   write(frame, geometry, t) {
     resetFrame(frame, geometry);
-    const count = geometry.nodes.length;
-    const pairs = count / 2;
-    const step = t * pairs;
-    const pair = Math.floor(step) % pairs;
+    const { axes, nodes } = geometry;
+    // 每周期固定 6 次试探：full 的 6 条轴各一次，compact 的 3 条轴各两次，节奏一致。
+    const step = t * THINKING_PROBES;
+    const [a, b] = axes[Math.floor(step) % axes.length]!;
     const local = step - Math.floor(step);
     const strength = Math.sin(Math.PI * local);
-    const breath = Math.sin(TAU * t * pairs);
+    const reach = 0.2 + 0.8 * smoothstep(0, 0.45, local);
+    const arrived = smoothstep(0.3, 0.5, local) * strength;
 
-    frame.coreScale = 1 + 0.12 * breath;
-    frame.coreActive = 0.45 + 0.45 * strength;
+    frame.coreScale = 1 + 0.12 * Math.sin(TAU * step);
+    frame.coreActive = 0.4 + 0.5 * strength;
 
-    for (let side = 0; side < 2; side++) {
-      const index = pair + side * pairs;
-      const node = geometry.nodes[index]!;
-      // 辐条从核边缘长向节点，信号最强时节点被轻微吸向中心。
-      const reach = 0.25 + 0.75 * smoothstep(0, 0.45, local);
-      const pull = 1 - 0.1 * strength;
-      frame.nodeX[index] = node.x * pull;
-      frame.nodeY[index] = node.y * pull;
-      frame.nodeActive[index] = strength;
-      frame.nodeScale[index] = 1 + 0.2 * strength;
-      const inner = geometry.coreRadius * 1.4;
+    const axis = nodes[a]!;
+    for (let i = 0; i < frame.nodeCount; i++) {
+      const n = nodes[i]!;
+      const d = Math.abs(n.x * axis.x + n.y * axis.y + n.z * axis.z);
+      if (i === a || i === b) {
+        // 信号穿出球面，把轴端节点轻轻推出。
+        placeNode(frame, geometry, i, 1 + 0.08 * arrived);
+        frame.nodeActive[i] = arrived;
+        frame.nodeScale[i] = 1 + 0.25 * arrived;
+      } else if (d > 0.4) {
+        frame.nodeActive[i] = 0.35 * arrived;
+      }
+    }
+    const inner = geometry.coreRadius * 1.3;
+    const outer = reach * (1 + 0.08 * arrived);
+    for (let sign = 1; sign >= -1; sign -= 2) {
       pushSegment(
         frame,
-        node.x * inner,
-        node.y * inner,
-        node.x * pull * reach,
-        node.y * pull * reach,
+        axis.x * inner * sign,
+        axis.y * inner * sign,
+        axis.z * inner * sign,
+        axis.x * outer * sign,
+        axis.y * outer * sign,
+        axis.z * outer * sign,
         strength * 0.9,
       );
     }
   },
 };
 
-const SCAN_SPAN = 1.3;
+const LATITUDE: OrbCircle = { c: [0, 0, 0], u: [1, 0, 0], v: [0, 0, 1] };
+const band: {
+  c: [number, number, number];
+  u: OrbCircle["u"];
+  v: OrbCircle["v"];
+} = {
+  c: [0, 0, 0],
+  u: LATITUDE.u,
+  v: LATITUDE.v,
+};
 
 const searching: OrbActivityDefinition = {
   period: 2.8,
-  // 扫描线位于上半部，已点亮最上方的节点。
-  representative: 0.3,
+  // 纬度带刚越过北纬上圈、接近赤道，带内节点正被点亮。
+  representative: 0.38,
   write(frame, geometry, t) {
     resetFrame(frame, geometry);
-    const travel = smoothstep(0, 0.82, t);
-    const y = -SCAN_SPAN + travel * SCAN_SPAN * 2;
-    // 扫到底后淡出，下一周期从顶部淡入，保证循环无缝。
-    const alpha = smoothstep(0, 0.08, t) * (1 - smoothstep(0.78, 0.92, t));
-    const radius = 1.18;
-    const half = Math.sqrt(Math.max(0, radius * radius - y * y));
-    if (half > 0.05) {
-      pushSegment(frame, -half, y, half, y, alpha * 0.9);
-    }
-    const width = geometry.detail === "compact" ? 0.55 : 0.4;
+    // 极角从北极（0）扫到南极（π），两端各留一点余量用于淡入淡出。
+    const polar = Math.min(
+      Math.PI,
+      Math.max(0, -0.2 + smoothstep(0, 0.84, t) * (Math.PI + 0.4)),
+    );
+    const y = Math.cos(polar);
+    const alpha = smoothstep(0, 0.08, t) * (1 - smoothstep(0.8, 0.94, t));
+    band.c[1] = y;
+    pushCurve(frame, band, Math.sin(polar) * 1.04, 0, TAU, alpha * 0.9);
+    const width = geometry.detail === "compact" ? 0.55 : 0.34;
     for (let i = 0; i < frame.nodeCount; i++) {
       const hit = bump(frame.nodeY[i]!, y, width) * alpha;
       frame.nodeActive[i] = hit;
       frame.nodeScale[i] = 1 + 0.25 * hit;
     }
-    frame.coreActive = 0.2 + 0.6 * bump(0, y, width) * alpha;
+    frame.coreActive = 0.2 + 0.5 * bump(0, y, width) * alpha;
   },
 };
 
 const solving: OrbActivityDefinition = {
   period: 3.6,
-  // 一半节点已经归位，一半仍处于乱序结构中。
-  representative: 0.62,
+  // 一半节点已经归位，一半仍离开球面。
+  representative: 0.6,
   write(frame, geometry, t) {
     resetFrame(frame, geometry);
-    const count = geometry.nodes.length;
+    const count = frame.nodeCount;
     const scatter = smoothstep(0, 0.28, t);
+    const settleOf = (i: number) => 0.4 + (i / count) * 0.38;
     for (let i = 0; i < count; i++) {
-      const node = geometry.nodes[i]!;
+      const n = geometry.nodes[i]!;
       // 每个节点在固定时刻依次归位：顺序由下标决定，可复现。
-      const settleAt = 0.42 + (i / count) * 0.36;
-      const settled = smoothstep(settleAt, settleAt + 0.1, t);
-      const displaced = scatter * (1 - settled);
-      // 偶数节点向内收、奇数节点向外推，并朝相反方向偏转，形成交错的「重组」形态。
+      const settleAt = settleOf(i);
+      const displaced = scatter * (1 - smoothstep(settleAt, settleAt + 0.1, t));
+      // 偶数节点沉入球内、奇数节点浮出球外，并绕极轴朝相反方向错位。
       const sign = i % 2 === 0 ? 1 : -1;
-      const radial = 1 - sign * 0.32 * displaced;
-      const angle = node.angle + sign * 0.42 * displaced;
-      frame.nodeX[i] = Math.sin(angle) * radial;
-      frame.nodeY[i] = -Math.cos(angle) * radial;
-      const lock = bump(t, settleAt + 0.1, 0.09);
+      const radial = 1 - sign * 0.3 * displaced;
+      const twist = sign * 0.5 * displaced;
+      const c = Math.cos(twist);
+      const s = Math.sin(twist);
+      frame.nodeX[i] = (n.x * c + n.z * s) * radial;
+      frame.nodeY[i] = n.y * radial;
+      frame.nodeZ[i] = (n.z * c - n.x * s) * radial;
+      const lock = bump(t, settleAt + 0.1, 0.08);
       frame.nodeActive[i] = Math.max(lock, displaced * 0.35);
       frame.nodeScale[i] = 1 + 0.3 * lock;
     }
-    // 乱序期间，相邻节点之间的牵连线显示出结构正在被重新排列。
+    // 乱序期间，节点之间的牵连线显示结构正在被重新排列。
     for (let i = 0; i < count; i++) {
-      const j = (i + 1) % count;
-      const settleI = smoothstep(
-        0.42 + (i / count) * 0.36,
-        0.52 + (i / count) * 0.36,
-        t,
-      );
-      const tangled = scatter * (1 - settleI);
-      pushSegment(
-        frame,
-        frame.nodeX[i]!,
-        frame.nodeY[i]!,
-        frame.nodeX[j]!,
-        frame.nodeY[j]!,
-        tangled * 0.55,
-      );
+      const settle = smoothstep(settleOf(i), settleOf(i) + 0.1, t);
+      pushNodeSegment(frame, i, (i + 1) % count, scatter * (1 - settle) * 0.5);
     }
-    frame.coreActive = 0.3 + 0.5 * scatter * (1 - smoothstep(0.75, 0.95, t));
-    frame.ringAlpha = 1 - 0.6 * scatter * (1 - smoothstep(0.75, 0.95, t));
+    const open = scatter * (1 - smoothstep(0.76, 0.95, t));
+    frame.coreActive = 0.3 + 0.5 * open;
+    frame.skeletonAlpha = 1 - 0.6 * open;
   },
 };
 
+// working 的轨道：与赤道成 30°、前低后高的倾斜大圆。
+const ORBIT: OrbCircle = {
+  c: [0, 0, 0],
+  u: [1, 0, 0],
+  v: [0, -0.5, Math.sqrt(3) / 2],
+};
+const ORBIT_NORMAL = [0, -Math.sqrt(3) / 2, -0.5] as const;
+
 const working: OrbActivityDefinition = {
   period: 2.4,
-  // 信号头位于右上方，身后拖着一段弧。
-  representative: 0.2,
+  // 信号头刚越过正前方的节点，身后拖着一段弧。
+  representative: 0.27,
   write(frame, geometry, t) {
     resetFrame(frame, geometry);
-    const head = t;
-    const trail = geometry.detail === "compact" ? 0.22 : 0.16;
-    // 角度以 12 点为 0、顺时针；Canvas 的 0 弧度在 3 点方向，需要减去 π/2。
-    const end = head * TAU - Math.PI / 2;
-    pushArc(frame, 1, end - trail * TAU, end, 0.9);
+    const trail = geometry.detail === "compact" ? 0.2 : 0.15;
+    const head = t * TAU;
+    pushCurve(frame, ORBIT, 1, 0, TAU, 0.18);
+    pushCurve(frame, ORBIT, 1, head - trail * TAU, head, 0.95);
     for (let i = 0; i < frame.nodeCount; i++) {
-      const position = geometry.nodes[i]!.angle / TAU;
-      // 只点亮信号头已经经过的一小段：behind ∈ [0, trail*2]。
-      const behind = wrap(head - position);
+      const near = smoothstep(
+        0.8,
+        0.15,
+        Math.abs(dot3(frame, i, ORBIT_NORMAL)),
+      );
+      if (near <= 0) {
+        continue;
+      }
+      const phase = wrap(
+        Math.atan2(dot3(frame, i, ORBIT.v), dot3(frame, i, ORBIT.u)) / TAU,
+      );
+      // 只点亮信号头刚经过的一小段：behind ∈ [0, trail*2]。
+      const behind = wrap(t - phase);
       const lit = behind < trail * 2 ? 1 - behind / (trail * 2) : 0;
-      const eased = lit * lit;
-      frame.nodeActive[i] = eased;
-      frame.nodeScale[i] = 1 + 0.2 * eased;
+      frame.nodeActive[i] = lit * near;
+      frame.nodeScale[i] = 1 + 0.2 * lit * near;
     }
     frame.coreActive = 0.35;
   },
@@ -175,36 +209,28 @@ const working: OrbActivityDefinition = {
 
 const connecting: OrbActivityDefinition = {
   period: 3.4,
-  // 节点已汇聚，闭环连到一大半。
-  representative: 0.62,
+  // 节点已汇聚到球面，闭环连到一大半。
+  representative: 0.6,
   write(frame, geometry, t) {
     resetFrame(frame, geometry);
-    const count = geometry.nodes.length;
-    // 0–0.35 汇聚；0.35–0.72 依次连线；0.72–0.86 接通中心；0.86–1 解散回外侧。
+    const { loop } = geometry;
+    // 0–0.35 汇聚；0.35–0.72 依次连线；0.72–0.86 接通中心；0.86–1 解散回球外。
     const gather = smoothstep(0, 0.35, t) * (1 - smoothstep(0.86, 1, t));
-    for (let i = 0; i < count; i++) {
-      const node = geometry.nodes[i]!;
-      const sign = i % 2 === 0 ? 1 : -1;
-      const spread = 1 - gather;
-      const radial = 1 + 0.32 * spread;
-      const angle = node.angle + sign * 0.3 * spread;
-      frame.nodeX[i] = Math.sin(angle) * radial;
-      frame.nodeY[i] = -Math.cos(angle) * radial;
+    const spread = 1 - gather;
+    for (let i = 0; i < frame.nodeCount; i++) {
+      placeNode(frame, geometry, i, 1 + 0.3 * spread);
       frame.nodeScale[i] = 0.75 + 0.25 * gather;
     }
     const fade = 1 - smoothstep(0.86, 0.96, t);
-    for (let i = 0; i < count; i++) {
-      const j = (i + 1) % count;
-      const start = 0.35 + (i / count) * 0.37;
+    for (let k = 0; k < loop.length; k++) {
+      const i = loop[k]!;
+      const j = loop[(k + 1) % loop.length]!;
+      const start = 0.35 + (k / loop.length) * 0.37;
       const grow = smoothstep(start, start + 0.08, t) * fade;
       if (grow <= 0) {
         continue;
       }
-      const x1 = frame.nodeX[i]!;
-      const y1 = frame.nodeY[i]!;
-      const x2 = x1 + (frame.nodeX[j]! - x1) * grow;
-      const y2 = y1 + (frame.nodeY[j]! - y1) * grow;
-      pushSegment(frame, x1, y1, x2, y2, 0.8 * fade);
+      pushNodeSegment(frame, i, j, 0.8 * fade, grow);
       frame.nodeActive[i] = Math.max(frame.nodeActive[i]!, grow * 0.8);
       frame.nodeActive[j] = Math.max(frame.nodeActive[j]!, grow * grow * 0.8);
     }
@@ -212,85 +238,125 @@ const connecting: OrbActivityDefinition = {
     frame.coreActive = 0.2 + 0.7 * link;
     frame.coreScale = 0.85 + 0.25 * link;
     if (link > 0) {
-      const inner = geometry.coreRadius * 1.4;
-      for (let i = 0; i < count; i += 2) {
+      // 接通中心：两极与闭环上每隔一个节点各连一条辐条。
+      const inner = geometry.coreRadius * 1.3;
+      for (let i = 0; i < frame.nodeCount; i++) {
+        if (loop.indexOf(i) % 2 === 1) {
+          continue;
+        }
+        const n = geometry.nodes[i]!;
         pushSegment(
           frame,
-          geometry.nodes[i]!.x * inner,
-          geometry.nodes[i]!.y * inner,
-          frame.nodeX[i]! * 0.82,
-          frame.nodeY[i]! * 0.82,
-          link * 0.55,
+          n.x * inner,
+          n.y * inner,
+          n.z * inner,
+          frame.nodeX[i]! * 0.88,
+          frame.nodeY[i]! * 0.88,
+          frame.nodeZ[i]! * 0.88,
+          link * 0.5,
         );
+        frame.nodeActive[i] = Math.max(frame.nodeActive[i]!, link * 0.8);
       }
     }
-    frame.ringAlpha = 0.4 + 0.6 * gather;
+    frame.skeletonAlpha = 0.35 + 0.65 * gather;
   },
 };
 
 const listening: OrbActivityDefinition = {
   period: 2.6,
-  // 一圈波纹刚离开骨架圆。
-  representative: 0.3,
+  // 一圈波纹刚离开球面，节点正随之外扩。
+  representative: 0.15,
   write(frame, geometry, t) {
     resetFrame(frame, geometry);
     const waves = geometry.detail === "compact" ? 1 : 2;
     for (let w = 0; w < waves; w++) {
       const u = wrap(t + w / waves);
-      const radius = 1.02 + 0.4 * u;
-      pushRing(frame, radius, Math.sin(Math.PI * u) * 0.7);
+      pushCurve(
+        frame,
+        LATITUDE,
+        1.04 + 0.38 * u,
+        0,
+        TAU,
+        Math.sin(Math.PI * u) * 0.7,
+      );
     }
-    // 节点随波纹离开骨架圆的时刻轻微外扩，形成「对声音作出反应」的起伏。
-    const lift = pulse(t, 0.12, 0.2);
+    // 波纹离开球面时节点沿径向轻微外扩：上下两半球错开一点相位，读得出是一个球在起伏。
     for (let i = 0; i < frame.nodeCount; i++) {
-      const node = geometry.nodes[i]!;
-      const radial = 1 + 0.08 * lift;
-      frame.nodeX[i] = node.x * radial;
-      frame.nodeY[i] = node.y * radial;
-      frame.nodeActive[i] = 0.25 + 0.5 * lift;
+      const lift = pulse(t, 0.1 + 0.04 * geometry.nodes[i]!.y, 0.2);
+      placeNode(frame, geometry, i, 1 + 0.09 * lift);
+      frame.nodeActive[i] = 0.2 + 0.5 * lift;
     }
     frame.coreScale = 0.8 + 0.1 * Math.cos(TAU * t);
     frame.coreActive = 0.35;
   },
 };
 
+const meridianCurve: {
+  c: OrbCircle["c"];
+  u: OrbCircle["u"];
+  v: [number, number, number];
+} = {
+  c: [0, 0, 0],
+  u: [0, 1, 0],
+  v: [0, 0, 1],
+};
+
+// 经线扫过的经度范围：前半球再各向外多 0.5 rad。
+const SWEEP = Math.PI / 2 + 0.5;
+
 const responding: OrbActivityDefinition = {
-  period: 2.2,
-  // 起始侧一半节点已点亮并连成折线，信号正向终止侧推进。
-  representative: 0.45,
+  period: 2.4,
+  // 经线扫到正面，起始侧节点已点亮并连成折线。
+  representative: 0.42,
   write(frame, geometry, t, direction) {
     resetFrame(frame, geometry);
-    const count = geometry.nodes.length;
     const travel = smoothstep(0, 0.78, t);
-    // 推进前沿沿书写方向移动：LTR 自左向右，RTL 自右向左。
-    const front = -1.35 + travel * 2.7;
-    const fade = 1 - smoothstep(0.8, 0.96, t);
-    for (let i = 0; i < count; i++) {
-      const x = geometry.nodes[i]!.x * direction;
-      const lit = smoothstep(x - 0.15, x + 0.35, front) * fade;
-      frame.nodeActive[i] = lit;
-      frame.nodeScale[i] = 1 + 0.15 * bump(x, front, 0.4) * fade;
+    const fade = smoothstep(0, 0.06, t) * (1 - smoothstep(0.8, 0.96, t));
+    // 扫描经线沿书写方向推进：LTR 自左向右，RTL 自右向左。
+    const sweep = -SWEEP + travel * SWEEP * 2;
+    const lon = sweep * direction;
+    meridianCurve.v[0] = Math.sin(lon);
+    meridianCurve.v[2] = Math.cos(lon);
+    pushCurve(frame, meridianCurve, 1.04, 0, Math.PI, 0.75 * fade);
+
+    const { byLon } = geometry;
+    for (let i = 0; i < frame.nodeCount; i++) {
+      const n = geometry.nodes[i]!;
+      if (Math.abs(n.y) >= 0.99) {
+        // 极点是每条经线的端点，随扫描整体亮起。
+        frame.nodeActive[i] = 0.45 * fade;
+        continue;
+      }
+      const x = n.lon * direction;
+      if (Math.abs(x) > SWEEP) {
+        continue;
+      }
+      frame.nodeActive[i] = smoothstep(x - 0.1, x + 0.4, sweep) * fade;
+      frame.nodeScale[i] = 1 + 0.2 * bump(x, sweep, 0.5) * fade;
     }
-    // 已点亮的相邻节点依次连成上下两条折线，形成从起始侧展开的形态。
-    for (let i = 0; i < count; i++) {
-      const j = (i + 1) % count;
+    // 已点亮的节点按推进顺序连成折线。
+    const last = byLon.length - 1;
+    for (let k = 0; k < last; k++) {
+      const i = byLon[direction === 1 ? k : last - k]!;
+      const j = byLon[direction === 1 ? k + 1 : last - k - 1]!;
       const alpha = Math.min(frame.nodeActive[i]!, frame.nodeActive[j]!);
-      pushSegment(
-        frame,
-        frame.nodeX[i]!,
-        frame.nodeY[i]!,
-        frame.nodeX[j]!,
-        frame.nodeY[j]!,
-        alpha * 0.6,
-      );
+      pushNodeSegment(frame, i, j, alpha * 0.6);
     }
     // 中心核向终止侧连续送出短信号。
     const dashes = geometry.detail === "compact" ? 1 : 2;
     for (let d = 0; d < dashes; d++) {
       const u = wrap(t * 3 + d / dashes);
-      const x1 = (geometry.coreRadius + 0.05 + 0.55 * u) * direction;
-      const x2 = x1 + 0.22 * direction;
-      pushSegment(frame, x1, 0, x2, 0, Math.sin(Math.PI * u) * 0.8 * fade);
+      const x1 = (geometry.coreRadius + 0.05 + 0.5 * u) * direction;
+      pushSegment(
+        frame,
+        x1,
+        0,
+        0,
+        x1 + 0.22 * direction,
+        0,
+        0,
+        Math.sin(Math.PI * u) * 0.8 * fade,
+      );
     }
     frame.coreActive = 0.4 + 0.4 * fade;
   },
@@ -315,9 +381,12 @@ export function isOrbActivity(value: unknown): value is OrbActivity {
   );
 }
 
-/**
- * 写入某个 Activity 在本地时间 `time`（秒）处的帧。
- */
+// 偏航角：在 ±`MAX_YAW` 之间按 Activity 周期往复一次，首尾相接。
+export function yawAt(t: number) {
+  return MAX_YAW * Math.sin(TAU * t);
+}
+
+// 写入某个 Activity 在本地时间 `time`（秒）处的帧（世界空间 + 偏航角）。
 export function writeActivityFrame(
   frame: OrbFrame,
   geometry: OrbGeometry,
@@ -326,10 +395,12 @@ export function writeActivityFrame(
   direction: 1 | -1 = 1,
 ) {
   const definition = ORB_ACTIVITIES[activity];
-  definition.write(frame, geometry, wrap(time / definition.period), direction);
+  const t = wrap(time / definition.period);
+  definition.write(frame, geometry, t, direction);
+  frame.yaw = yawAt(t);
 }
 
-/** 某个 Activity 代表帧对应的本地时间（秒）。 */
+// 某个 Activity 代表帧对应的本地时间（秒）。
 export function representativeTime(activity: OrbActivity) {
   const definition = ORB_ACTIVITIES[activity];
   return definition.representative * definition.period;

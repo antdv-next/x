@@ -2,7 +2,12 @@
  * ThinkingOrb 绘制引擎的纯数据类型。
  *
  * 引擎只描述「某一时刻画什么」，不依赖 Vue、DOM 或 Canvas 之外的任何运行时。
- * 所有坐标都在单位空间里：圆心为 (0, 0)，节点环半径为 1，y 轴向下（与 Canvas 一致）。
+ *
+ * 坐标系分两层：
+ * - **世界空间**：单位球面，球心（中心核）在原点。x 向右，y 向上（北极），z 指向观察者；
+ *   经度 `atan2(x, z)`，0 正对观察者。Activity 只在世界空间里写节点与信号。
+ * - **屏幕空间**：世界空间经过「偏航 → 固定仰角」旋转后做正交投影，x 向右、y 向下
+ *   （与 Canvas 一致），`depth` 是旋转后的 z，越大越靠近观察者。
  */
 
 export type OrbActivity =
@@ -17,46 +22,68 @@ export type OrbActivity =
 /**
  * 几何细节档位。
  *
- * `compact` 用于 20px 这类行内尺寸：节点更少、更大，线条更少，但保留每种 Activity 的
- * 辨识特征；`full` 用于头像及更大尺寸。
+ * `compact` 用于 20px 这类行内尺寸：6 个节点（正八面体顶点）、线条最少，只承诺
+ * 球体轮廓与运动方向可辨；`full` 用于头像及更大尺寸：12 个节点（正二十面体顶点）。
  */
 export type OrbDetail = "compact" | "full";
 
-/** 一个环上节点的静态几何。 */
+/** 球面上一个节点的静态几何（世界空间单位向量）。 */
 export interface OrbNodeGeometry {
-  /** 节点在环上的角度（弧度），0 指向 12 点方向，顺时针递增。 */
-  angle: number;
-  /** 节点的静态 x 坐标。 */
   x: number;
-  /** 节点的静态 y 坐标。 */
   y: number;
+  z: number;
+  /** 经度（弧度），`atan2(x, z)`。 */
+  lon: number;
+}
+
+/**
+ * 一条圆形曲线：`c + r · (u·cosθ + v·sinθ)`，`u`、`v` 为正交单位向量。
+ * 骨架大圆、纬度带、信号弧都用它表示。
+ */
+export interface OrbCircle {
+  c: readonly [number, number, number];
+  u: readonly [number, number, number];
+  v: readonly [number, number, number];
 }
 
 export interface OrbGeometry {
   detail: OrbDetail;
-  /** 环上节点。 */
+  /** 球面节点。 */
   nodes: readonly OrbNodeGeometry[];
-  /** 环上节点的基础半径（单位空间）。 */
+  /** 每个节点的对径节点下标。 */
+  antipode: readonly number[];
+  /** 不重复的对径节点对（thinking 的试探轴）。 */
+  axes: readonly (readonly [number, number])[];
+  /** 非极点节点按经度从小到大排列的下标（responding 的推进顺序）。 */
+  byLon: readonly number[];
+  /** 一条由相邻边组成的闭环（connecting）。 */
+  loop: readonly number[];
+  /** 骨架大圆（赤道 + 经线）。 */
+  skeleton: readonly OrbCircle[];
+  /** 是否额外绘制球体外轮廓（compact 用它补足轮廓）。 */
+  rim: boolean;
+  /** 节点的基础半径（单位空间）。 */
   nodeRadius: number;
   /** 中心核的基础半径（单位空间）。 */
   coreRadius: number;
-  /** 节点环外框（骨架圆）所在半径。 */
-  ringRadius: number;
+  /** 一整圈曲线的采样段数。 */
+  samples: number;
 }
 
 /**
  * 每帧写入的可复用缓冲区。
  *
- * 为避免每帧分配对象，节点状态放在定长 `Float32Array` 中，线段与圆环用「容量 + 计数」的方式复用。
+ * 节点状态放在定长 `Float32Array` 中，覆盖层用「容量 + 计数」的方式复用，绘制顺序用
+ * 定长 `Uint8Array`：每帧不分配数组。
  */
 export interface OrbFrame {
   /** 节点数量。 */
   nodeCount: number;
-  /** 节点 x 坐标。 */
+  /** 节点的世界坐标。 */
   nodeX: Float32Array;
-  /** 节点 y 坐标。 */
   nodeY: Float32Array;
-  /** 节点半径缩放（相对 `geometry.nodeRadius`）。 */
+  nodeZ: Float32Array;
+  /** 节点半径缩放（相对 `geometry.nodeRadius`，不含深度缩放）。 */
   nodeScale: Float32Array;
   /** 节点的活动强度，0 = 骨架色，1 = 活动色。 */
   nodeActive: Float32Array;
@@ -64,22 +91,33 @@ export interface OrbFrame {
   coreScale: number;
   /** 中心核活动强度。 */
   coreActive: number;
-  /** 骨架圆的不透明度倍率。 */
-  ringAlpha: number;
-  /** 活动色线段：每段 5 个数（x1, y1, x2, y2, alpha）。 */
+  /** 骨架大圆的不透明度倍率。 */
+  skeletonAlpha: number;
+  /** 偏航角（弧度），在 ±`MAX_YAW` 之间往复。 */
+  yaw: number;
+
+  /** 投影结果（由 `projectFrame` 写入）：屏幕坐标。 */
+  screenX: Float32Array;
+  screenY: Float32Array;
+  /** 投影结果：视深，+1 最靠近观察者，-1 在球的正后方。 */
+  depth: Float32Array;
+  /** 投影结果：按视深从后到前排列的节点下标（画家算法的绘制顺序）。 */
+  order: Uint8Array;
+
+  /** 活动色线段（世界空间）：每段 7 个数（x1, y1, z1, x2, y2, z2, alpha）。 */
   segments: Float32Array;
   segmentCount: number;
-  /** 活动色圆环：每个 2 个数（radius, alpha）。 */
-  rings: Float32Array;
-  ringCount: number;
-  /** 活动色圆弧：每段 4 个数（radius, startAngle, endAngle, alpha），角度为 Canvas 弧度。 */
-  arcs: Float32Array;
-  arcCount: number;
+  /**
+   * 活动色圆弧（世界空间）：每段 13 个数
+   * （cx, cy, cz, ux, uy, uz, vx, vy, vz, radius, start, end, alpha）。
+   */
+  curves: Float32Array;
+  curveCount: number;
 }
 
 /** 生成某个 Activity 在某一周期位置的帧。 */
 export interface OrbActivityDefinition {
-  /** 一个完整周期的时长（秒，speed = 1 时）。 */
+  /** 一个完整周期的时长（秒，speed = 1 时），取值 2.4–3.6。 */
   period: number;
   /**
    * 代表帧所在的周期位置（0–1）。暂停与减少动态效果时都绘制这一帧，
@@ -87,8 +125,8 @@ export interface OrbActivityDefinition {
    */
   representative: number;
   /**
-   * 写入帧。`t` 为周期位置（0–1），实现必须是 `t` 的纯函数，且 `t = 0` 与 `t = 1`
-   * 的结果一致，以保证无缝循环。
+   * 写入帧（世界空间与偏航角）。`t` 为周期位置（0–1），实现必须是 `t` 的纯函数，
+   * 且 `t = 0` 与 `t = 1` 的结果一致，以保证无缝循环。
    */
   write: (
     frame: OrbFrame,

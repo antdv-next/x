@@ -1,6 +1,6 @@
 ---
 title: ThinkingOrb
-description: A stable Canvas figure that shows what an agent is doing right now — thinking, searching, solving, working, connecting, listening or responding.
+description: A spherical lattice drawn on Canvas that shows what an agent is doing right now — thinking, searching, solving, working, connecting, listening or responding.
 order: 5
 packageName: x-pro
 ---
@@ -22,25 +22,32 @@ packageName: x-pro
 
 ## Visual Concept {#visual-concept}
 
-The figure is a "lattice": a ring of evenly spaced nodes, a central core and a faint skeleton ring. All seven activities share this structure and only change **how the signal moves through it**, so the figure keeps its identity when the state changes. Each activity is recognized by its shape; color only emphasizes the signal:
+The figure is a "spherical lattice": a **sphere** made of nodes, a central core and skeleton great circles.
 
-| Activity     | Recommended agent phase                       | Shape                                                                         |
-| ------------ | --------------------------------------------- | ----------------------------------------------------------------------------- |
-| `thinking`   | Reasoning, planning, analysing the question   | The core probes outward along a symmetric pair of spokes that take turns      |
-| `searching`  | Search, retrieval, going through sources      | A horizontal scan line sweeps top to bottom and lights the nodes it passes    |
-| `solving`    | Problem solving, constraints, combining plans | Nodes leave their slots in a tangle, then settle back one by one with a flash |
-| `working`    | Tool calls, code execution, long tasks        | An arc of signal advances along the ring and lights the nodes it passes       |
-| `connecting` | Connecting services, tools or sub-agents      | Nodes gather onto the ring, link into a loop, then connect to the core        |
-| `listening`  | Waiting for voice or text input               | Ripples spread out from the ring and the nodes rise with them                 |
-| `responding` | Streaming the answer                          | Nodes light and link in reading order while the core sends signal ahead       |
+- **Nodes** are spread evenly over a unit sphere: 12 at avatar size and up (the vertices of an icosahedron), 6 at small sizes (the vertices of an octahedron).
+- The **core** sits at the center; the **skeleton** is three faint great circles — the equator and two perpendicular meridians — seen from about 18° above the equator, so they project as ellipses.
+- Three depth cues hold at once: front nodes cover back nodes and the core covers everything behind it (**occlusion**); nodes grow toward the viewer, with a front-to-back radius ratio of about 1.67 (**depth scaling**); back nodes and lines fade toward the background (**depth fading**).
+- The whole sphere only sways back and forth within ±30° of yaw; it never spins round at a constant rate.
+
+All seven activities share this sphere and only change **how the signal moves over it**, so the figure keeps its identity when the state changes. Each activity is recognized by its shape on the sphere; color only emphasizes the signal:
+
+| Activity     | Recommended agent phase                       | Shape on the sphere                                                                                     |
+| ------------ | --------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `thinking`   | Reasoning, planning, analysing the question   | The core probes both ways along an antipodal axis, lighting nodes where it exits; axes take turns       |
+| `searching`  | Search, retrieval, going through sources      | A latitude band sweeps from north to south (a moving ellipse) and lights the nodes inside it            |
+| `solving`    | Problem solving, constraints, combining plans | Nodes leave the surface radially in a tangle, then settle back one by one with a flash                  |
+| `working`    | Tool calls, code execution, long tasks        | An arc of signal travels round a tilted great-circle orbit and lights the nodes it passes               |
+| `connecting` | Connecting services, tools or sub-agents      | Nodes gather radially onto the sphere, link along neighbouring edges into a loop, then reach the core   |
+| `listening`  | Waiting for voice or text input               | Ripples spread outward from the sphere in the equatorial plane while nodes rise and fall radially       |
+| `responding` | Streaming the answer                          | A meridian sweeps across in reading order, lighting and linking nodes while the core sends signal ahead |
 
 Principles:
 
-- Motion is not random decoration: every figure is a deterministic function of time with no random numbers, and each 2–4s cycle loops seamlessly.
+- Motion is not random decoration: every figure is a deterministic function of time with no random numbers, and each 2.4–3.6s cycle loops seamlessly.
 - A calm rhythm: no constant fast spinning, flashing or large glows, so it can stay on screen in enterprise UIs.
-- Switching takes about 220ms: node positions and brightness interpolate while the old and new signals cross-fade; the base outline is always visible.
-- Below 36px the orb uses a compact geometry with six heavier nodes that keeps each activity recognizable, instead of scaling the full one down.
-- In RTL the circular structure is not mirrored; only the directional `responding` unfolds right to left.
+- Switching takes about 220ms: node positions, brightness and yaw interpolate while the old and new signals cross-fade; the sphere's outline is always visible.
+- **What 20px can do**: below 36px the orb switches to a compact sphere with six nodes, only the equator and an outline. It keeps the sphere's outline, depth and direction of motion readable, but telling all seven activities apart needs 40px or more (such as `avatar`). Pair inline orbs with visible status text when the exact phase matters.
+- In RTL the sphere is not mirrored; only the directional `responding` sweeps right to left.
 
 ## Accessibility {#accessibility}
 
@@ -52,10 +59,10 @@ Principles:
 
 ## Performance {#performance}
 
-- Drawn with Canvas 2D: no WebGL, SVG filters or animation libraries, and no new runtime dependency.
+- Drawn with Canvas 2D: 3D rotation, orthographic projection and depth sorting run in plain TypeScript inside the engine, with no WebGL, SVG filters or animation libraries and no new runtime dependency, so many instances on one page never hit the browser's WebGL context limit.
 - All instances on a page share one `requestAnimationFrame` loop; a paused or reduced-motion orb with no transition in flight does not subscribe at all and draws only when something changes.
 - Time stops advancing when the orb leaves the viewport (`IntersectionObserver`) or the page is hidden (`visibilitychange`), and resumes from the same phase.
-- Each frame only paints the canvas, never writes reactive Vue state, reuses fixed-size buffers and creates no gradients.
+- Each frame only paints the canvas, never writes reactive Vue state, reuses fixed-size buffers (including an insertion sort for depth order) and creates no gradients.
 - Device pixel ratio is capped at 2; size changes update the canvas through `ResizeObserver`.
 - Animation follows real time, advancing at most 1/15s per frame, so a stall never fast-forwards it.
 - SSR does not touch `window`, `document` or the canvas; drawing starts after mount.

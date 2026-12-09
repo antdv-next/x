@@ -14,9 +14,9 @@ import {
 } from "../engine/geometry";
 import { paintOrb } from "../engine/paint";
 
-/** Canvas 像素比上限：更高的 DPR 对这种尺寸的图形没有可见收益，只增加填充成本。 */
+// Canvas 像素比上限：更高的 DPR 对这种尺寸的图形没有可见收益，只增加填充成本。
 export const MAX_DPR = 2;
-/** `speed` 的取值范围。 */
+// `speed` 的取值范围。
 export const MIN_SPEED = 0.25;
 export const MAX_SPEED = 4;
 
@@ -35,22 +35,22 @@ export function resolveDpr() {
   return Math.min(MAX_DPR, Math.max(1, ratio));
 }
 
-/** 状态切换的缓动：两端平缓，中段推进。 */
+// 状态切换的缓动：两端平缓，中段推进。
 function easeInOut(x: number) {
   return x < 0.5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2;
 }
 
 export interface OrbRendererOptions {
   activity: Ref<OrbActivity>;
-  /** 已经限制在合理范围内的速度倍率。 */
+  // 已经限制在合理范围内的速度倍率。
   speed: Ref<number>;
   paused: Ref<boolean>;
-  /** 期望的 CSS 尺寸（px）；实际像素尺寸以 ResizeObserver 观察到的为准。 */
+  // 期望的 CSS 尺寸（px）；实际像素尺寸以 ResizeObserver 观察到的为准。
   size: Ref<number>;
   palette: Ref<OrbPalette>;
-  /** 书写方向，只影响有方向性的 Activity（responding）。 */
+  // 书写方向，只影响有方向性的 Activity（responding）。
   direction: Ref<1 | -1>;
-  /** 状态切换过渡时长（ms）。 */
+  // 状态切换过渡时长（ms）。
   transitionDuration: Ref<number>;
 }
 
@@ -59,12 +59,10 @@ interface TransitionSource {
   time: number;
 }
 
-/**
- * 管理一个 Canvas 的绘制生命周期：共享时钟、尺寸与 DPR、状态过渡、离屏 / 页面隐藏暂停、
- * 减少动态效果与卸载清理。
- *
- * 每帧只操作 Canvas 与本闭包里的普通变量，不写 Vue 响应式状态。
- */
+// 管理一个 Canvas 的绘制生命周期：共享时钟、尺寸与 DPR、状态过渡、离屏 / 页面隐藏暂停、
+// 减少动态效果与卸载清理。
+//
+// 每帧只操作 Canvas 与本闭包里的普通变量，不写 Vue 响应式状态。
 export function useOrbRenderer(
   canvasRef: Ref<HTMLCanvasElement | null | undefined>,
   options: OrbRendererOptions,
@@ -144,7 +142,7 @@ export function useOrbRenderer(
     schedule();
   }
 
-  /** 只在确实需要逐帧推进时订阅时钟；静止状态只按需绘制一次。 */
+  // 只在确实需要逐帧推进时订阅时钟；静止状态只按需绘制一次。
   function schedule() {
     const needsFrames =
       mounted && isShown() && (isRunning() || transitionFrom !== null);

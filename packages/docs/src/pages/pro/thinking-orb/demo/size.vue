@@ -1,9 +1,9 @@
 <docs lang="zh-CN">
-`inline`（20px）与 `avatar`（64px）两档预设，也可以直接传像素数。小于 36px 时自动换用节点更少、更大的精简几何，而不是把大图等比缩小。
+`inline`（20px）与 `avatar`（64px）两档预设，也可以直接传像素数。小于 36px 时自动换用 6 个节点、只留赤道与外轮廓的精简球体，而不是把大图等比缩小；20px 只保证球体轮廓与运动方向可辨，七种 Activity 的完整区分需要 40px 及以上。
 </docs>
 
 <docs lang="en-US">
-Two presets, `inline` (20px) and `avatar` (64px), or any pixel size. Below 36px the orb switches to a compact geometry with fewer, larger nodes instead of scaling the full one down.
+Two presets, `inline` (20px) and `avatar` (64px), or any pixel size. Below 36px the orb switches to a compact sphere with six nodes, only the equator and an outline, instead of scaling the full one down; at 20px it keeps the outline and direction of motion readable, while telling all seven activities apart needs 40px or more.
 </docs>
 
 <script setup lang="ts">
