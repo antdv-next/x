@@ -186,11 +186,14 @@ export class Parser {
           const token = Tokenizer.prototype.url.call(this, src);
           if (!token) return undefined;
 
-          const link = trimCjkAutolinkBoundary(
+          // 外层全角配对命中时，作者已用括号声明了边界：配对内的内容整体属于
+          // URL，不再交给 linkify 截断（否则 `（…/a，b），继续` 会被二次截成 `…/a`）。
+          const wrapped =
             wrappedSources.get(this.lexer) === src
               ? trimCjkAutolinkWrapper(token, src)
-              : token,
-          );
+              : token;
+          const link =
+            wrapped === token ? trimCjkAutolinkBoundary(token) : wrapped;
           bareAutolinks.add(link);
           return link;
         },

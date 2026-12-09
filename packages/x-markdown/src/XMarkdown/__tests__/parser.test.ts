@@ -54,6 +54,10 @@ describe("XMarkdown Parser (marked v18)", () => {
       "https://example.com/search?q=版本)",
       "https://example.com/?tag=A&label;",
       "https://example.com/?tag=A&copy;",
+      // The wrapper wins over the ASCII-path CJK boundary: the full-width pair
+      // already declares where the URL ends.
+      "https://example.com/a，b",
+      "https://example.com/path。说明",
     ])("keeps the exact destination inside the wrapper: %s", url => {
       const parser = new Parser();
       const anchor = parseDocument(

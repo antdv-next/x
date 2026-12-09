@@ -67,7 +67,7 @@ Properties marked ✓ can be configured globally through `XProProvider`.
 | rootClass           | Class applied to the component root                                                                        | `string`                 | -          | -       | ×             |
 | items               | Task entries                                                                                               | `TodoItem[]`             | -          | -       | ×             |
 | title               | Header title                                                                                               | `string`                 | `'To-dos'` | -       | ✓             |
-| open                | Whether the list is open. Controlled, supports `v-model:open`.                                             | `boolean`                | -          | -       | ✓             |
+| open                | Whether the list is open. Controlled, supports `v-model:open`.                                             | `boolean`                | -          | -       | ×             |
 | defaultOpen         | Initial open state (uncontrolled); when omitted, a list that is already terminal on mount starts collapsed | `boolean`                | `true`     | -       | ✓             |
 | collapseOnComplete  | Collapse automatically once every task reaches a terminal state                                            | `boolean`                | `true`     | -       | ✓             |
 | maxHeight           | Max height of the task list in px, scrolling beyond it                                                     | `number`                 | `248`      | -       | ✓             |

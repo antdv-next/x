@@ -39,6 +39,8 @@ export interface OrbRendererOptions {
   activity: Ref<OrbActivity>;
   // 已经限制在合理范围内的速度倍率。
   speed: Ref<number>;
+  // 已经限制在合理范围内的密度倍率。
+  density: Ref<number>;
   paused: Ref<boolean>;
   // 期望的 CSS 尺寸（px）；实际像素尺寸以 ResizeObserver 观察到的为准。
   size: Ref<number>;
@@ -87,7 +89,7 @@ export function useOrbRenderer(
     if (!ctx) {
       return;
     }
-    const geometry = getGeometry(cssSize);
+    const geometry = getGeometry(cssSize, options.density.value);
     const direction = options.direction.value;
     writeActivityFrame(
       toFrame,
@@ -209,7 +211,7 @@ export function useOrbRenderer(
     refresh();
   });
 
-  watch([options.palette, options.direction], () => {
+  watch([options.palette, options.direction, options.density], () => {
     if (mounted) {
       refresh();
     }

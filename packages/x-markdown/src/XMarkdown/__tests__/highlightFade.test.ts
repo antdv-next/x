@@ -408,6 +408,59 @@ describe("XMarkdown highlight fade", () => {
     ).toBe(true);
   });
 
+  it("releases the registrations and the style once the last instance unmounts", async () => {
+    installApi();
+    const first = render({
+      content: "Hello",
+      streaming: highlightStreaming(true),
+    });
+    const second = render({
+      content: "World",
+      streaming: highlightStreaming(true),
+    });
+    await flush();
+    await first.setProps({
+      content: "Hello there",
+      streaming: highlightStreaming(true),
+    });
+    await flush();
+    expect(registry.size).toBeGreaterThan(0);
+    expect(
+      document.head.querySelectorAll("style[data-x-markdown-fade]"),
+    ).toHaveLength(1);
+
+    first.unmount();
+    await flush();
+    // Another instance still needs them.
+    expect(registry.size).toBeGreaterThan(0);
+    expect(
+      document.head.querySelectorAll("style[data-x-markdown-fade]"),
+    ).toHaveLength(1);
+
+    second.unmount();
+    await flush();
+    expect(registry.size).toBe(0);
+    expect(
+      document.head.querySelectorAll("style[data-x-markdown-fade]"),
+    ).toHaveLength(0);
+    wrappers = wrappers.filter(
+      wrapper => wrapper !== first && wrapper !== second,
+    );
+
+    // A later instance re-creates them on demand.
+    insertedRules = [];
+    render({
+      content: "Again",
+      streaming: highlightStreaming(true),
+    });
+    await flush();
+    expect(insertedRules).toHaveLength(12);
+    expect(fadingText()).toBe("Again");
+    expect(
+      document.head.querySelectorAll("style[data-x-markdown-fade]"),
+    ).toHaveLength(1);
+  });
+
   it("keeps text fully visible when there is no computed colour", async () => {
     installApi();
     vi.mocked(window.getComputedStyle).mockReturnValue({

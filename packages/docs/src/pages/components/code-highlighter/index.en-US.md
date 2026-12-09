@@ -70,7 +70,7 @@ setupCodeHighlighter({
 | showThemeToggle | Whether to show theme toggle button                                                   | `boolean`                                                                                    | `false`   |
 | showCopyButton  | Whether to show copy button                                                           | `boolean`                                                                                    | `true`    |
 | theme           | Theme mode                                                                            | `'light' \| 'dark'`                                                                          | `'light'` |
-| startLineNumber | Starting line number                                                                  | `number`                                                                                     | `1`       |
+| startLineNumber | Starting line number; has no effect when `wrapLongLines` is `true` (no line numbers)  | `number`                                                                                     | `1`       |
 | classes         | Custom class names                                                                    | `Partial<Record<'root' \| 'header' \| 'headerTitle' \| 'code' \| 'content', string>>`        | -         |
 | styles          | Custom styles                                                                         | `Partial<Record<'root' \| 'header' \| 'headerTitle' \| 'code' \| 'content', CSSProperties>>` | -         |
 

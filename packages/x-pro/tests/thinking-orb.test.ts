@@ -268,6 +268,16 @@ describe("ThinkingOrb engine", () => {
     expect(getGeometry(64).detail).toBe("full");
   });
 
+  it("scales the dot lattice by density, clamped to 0.5–2", () => {
+    expect(resolveDotCount(20, 2)).toBe(160);
+    expect(resolveDotCount(20, 0.5)).toBe(40);
+    expect(resolveDotCount(20, 10)).toBe(160);
+    expect(resolveDotCount(20, 0.1)).toBe(40);
+    expect(resolveDotCount(64, 2)).toBe(320);
+    expect(getGeometry(20, 2).count).toBe(160);
+    expect(getGeometry(20, 0.5).count).toBe(40);
+  });
+
   it("spreads the dots evenly on a Fibonacci sphere", () => {
     const geometry = getGeometry(64);
     const { count, x, y, z } = geometry;

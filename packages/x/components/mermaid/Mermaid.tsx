@@ -99,8 +99,19 @@ let idSeed = 0;
 // 不传容器时，mermaid 每次渲染都会把临时节点 `div#d{id}` 直接挂到 document.body 下，
 // 量完尺寸再删掉。流式输出时这会反复撑高、缩回页面，导致整页抖动（#1742、#1947）。
 // 这里每次渲染改为先创建一个离屏暂存节点交给 mermaid：fixed 定位、高度为 0、溢出隐藏、
-// 不可见，不影响页面布局；宽度与 body 一致，使依赖父元素宽度的图（如甘特图）结果不变。
-// 不能用 display: none，mermaid 需要测量文字尺寸。渲染结束后立即移除。
+// 不可见，不影响页面布局；宽度与 body 的内容盒一致（与 mermaid 默认把块级 div 挂到 body
+// 下时一样，扣除 body 的左右 padding），使依赖父元素宽度的图（如甘特图）结果不变。
+// 不能用 display: none，mermaid 需要测量文字尺寸。渲染结束后立即移除；组件卸载时也会
+// 移除尚未 settle 的暂存节点，避免渲染悬挂时残留。
+const getBodyContentWidth = () => {
+  const body = document.body;
+  const style = window.getComputedStyle(body);
+  const padding =
+    (Number.parseFloat(style.paddingLeft) || 0) +
+    (Number.parseFloat(style.paddingRight) || 0);
+  return Math.max(body.clientWidth - padding, 0);
+};
+
 const createStagingElement = () => {
   const staging = document.createElement("div");
   staging.setAttribute("aria-hidden", "true");
@@ -108,7 +119,7 @@ const createStagingElement = () => {
     position: "fixed",
     top: "0",
     left: "0",
-    width: `${document.body.clientWidth}px`,
+    width: `${getBodyContentWidth()}px`,
     height: "0",
     overflow: "hidden",
     visibility: "hidden",
@@ -305,6 +316,9 @@ const XMermaid = defineComponent({
     }
 
     let renderRequestId = 0;
+    let disposed = false;
+    /** 渲染中的暂存节点；renderMermaid 一直不 settle 时由卸载兜底移除。 */
+    const pendingStagings = new Set<HTMLElement>();
     // Advance only when a result commits or the graph is explicitly cleared,
     // so slow renders can still provide progressive frames while streaming.
     let latestCommittedRequestId = 0;
@@ -323,6 +337,10 @@ const XMermaid = defineComponent({
           suppressErrors: true,
         } as any);
 
+        // 卸载可能发生在等待 parse 期间：再建暂存节点就会没人收尾，
+        // 一旦随后的 render 不 settle，它会一直留在 body 下。
+        if (disposed) return;
+
         if (parseResult === false) {
           throw new Error("Invalid Mermaid syntax");
         }
@@ -331,6 +349,7 @@ const XMermaid = defineComponent({
         // `[id="..."]` across the whole document, so reusing an id would hit
         // the already-injected SVG and return an empty graph
         const staging = createStagingElement();
+        pendingStagings.add(staging);
         let svg: string;
         try {
           ({ svg } = await renderMermaid(
@@ -339,6 +358,7 @@ const XMermaid = defineComponent({
             staging,
           ));
         } finally {
+          pendingStagings.delete(staging);
           staging.remove();
         }
 
@@ -671,7 +691,10 @@ const XMermaid = defineComponent({
     );
 
     onBeforeUnmount(() => {
+      disposed = true;
       invalidateRender();
+      pendingStagings.forEach(staging => staging.remove());
+      pendingStagings.clear();
     });
 
     expose<MermaidRef>({

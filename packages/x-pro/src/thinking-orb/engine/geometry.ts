@@ -7,10 +7,12 @@ export const TAU = Math.PI * 2;
 // 低于这个 CSS 像素尺寸时使用 `compact`（不画连线）。
 export const COMPACT_THRESHOLD = 36;
 
-// 点数：`clamp(round(size × 4), 24, 320)`。
+// 点数：`clamp(round(size × 4 × density), 24, 320)`。
 export const DOTS_PER_PX = 4;
 export const MIN_DOTS = 24;
 export const MAX_DOTS = 320;
+export const MIN_DENSITY = 0.5;
+export const MAX_DENSITY = 2;
 
 // 任何点的投影半径都不小于 0.45 CSS px，更小的点会渲染成一层灰雾。
 export const MIN_DOT_RADIUS = 0.45;
@@ -38,17 +40,28 @@ export function resolveDetail(cssSize: number): OrbDetail {
   return cssSize < COMPACT_THRESHOLD ? "compact" : "full";
 }
 
-export function resolveDotCount(cssSize: number) {
+export function clampDensity(density: number | undefined) {
+  if (typeof density !== "number" || !Number.isFinite(density)) {
+    return 1;
+  }
+  return Math.min(MAX_DENSITY, Math.max(MIN_DENSITY, density));
+}
+
+export function resolveDotCount(cssSize: number, density = 1) {
   return Math.min(
     MAX_DOTS,
-    Math.max(MIN_DOTS, Math.round(Math.max(0, cssSize) * DOTS_PER_PX)),
+    Math.max(
+      MIN_DOTS,
+      Math.round(Math.max(0, cssSize) * DOTS_PER_PX * clampDensity(density)),
+    ),
   );
 }
 
 /**
  * 点的基础半径（CSS px，不含深度缩放）：随尺寸次线性缩放，并随密度回落以保持覆盖率稳定。
  *
- * `rs = (size / 64) ** 0.6 × 0.72 × sqrt(4 / density)`，`density = count / size`。
+ * `rs = (size / 64) ** 0.6 × 0.72 × sqrt(4 / density)`，`density = count / size`
+ * （此处的 `density` 是每像素点数，已包含密度倍率）。
  */
 export function baseDotRadius(cssSize: number, count: number) {
   if (cssSize <= 0) {
@@ -138,8 +151,8 @@ function build(count: number, detail: OrbDetail): OrbGeometry {
   };
 }
 
-export function getGeometry(cssSize: number): OrbGeometry {
-  const count = resolveDotCount(cssSize);
+export function getGeometry(cssSize: number, density = 1): OrbGeometry {
+  const count = resolveDotCount(cssSize, density);
   const detail = resolveDetail(cssSize);
   const key = `${detail}:${count}`;
   const cached = geometryCache.get(key);
