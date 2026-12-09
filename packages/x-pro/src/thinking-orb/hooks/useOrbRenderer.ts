@@ -6,12 +6,7 @@ import type { OrbActivity, OrbFrame, OrbPalette } from "../engine/types";
 
 import { representativeTime, writeActivityFrame } from "../engine/activities";
 import { subscribeClock } from "../engine/clock";
-import {
-  blendNodes,
-  createFrame,
-  getGeometry,
-  resolveDetail,
-} from "../engine/geometry";
+import { blendFrames, createFrame, getGeometry } from "../engine/geometry";
 import { paintOrb } from "../engine/paint";
 
 // Canvas 像素比上限：更高的 DPR 对这种尺寸的图形没有可见收益，只增加填充成本。
@@ -92,7 +87,7 @@ export function useOrbRenderer(
     if (!ctx) {
       return;
     }
-    const geometry = getGeometry(resolveDetail(cssSize));
+    const geometry = getGeometry(cssSize);
     const direction = options.direction.value;
     writeActivityFrame(
       toFrame,
@@ -111,7 +106,7 @@ export function useOrbRenderer(
         direction,
       );
       const progress = easeInOut(Math.min(1, transitionElapsed / duration));
-      blendNodes(baseFrame, fromFrame, toFrame, progress);
+      blendFrames(baseFrame, fromFrame, toFrame, progress);
       paintOrb(ctx, { size: cssSize, dpr }, geometry, options.palette.value, {
         base: baseFrame,
         from: fromFrame,

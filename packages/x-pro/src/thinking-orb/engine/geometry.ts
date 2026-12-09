@@ -1,174 +1,197 @@
-import type {
-  OrbCircle,
-  OrbDetail,
-  OrbFrame,
-  OrbGeometry,
-  OrbNodeGeometry,
-} from "./types";
-
-// 低于这个 CSS 像素尺寸时使用 `compact` 几何。
-export const COMPACT_THRESHOLD = 36;
-
-// 节点上限（`full` 的二十面体顶点数）。
-export const MAX_NODES = 12;
-
-// 每帧线段 / 曲线容量，按所有 Activity 的最大需求预留。
-const SEGMENT_CAPACITY = 24;
-const CURVE_CAPACITY = 4;
-export const SEGMENT_STRIDE = 7;
-export const CURVE_STRIDE = 13;
+import type { OrbDetail, OrbFrame, OrbGeometry } from "./types";
 
 export const TAU = Math.PI * 2;
 
-const geometryCache = new Map<OrbDetail, OrbGeometry>();
+// 低于这个 CSS 像素尺寸时使用 `compact`（不画连线）。
+export const COMPACT_THRESHOLD = 36;
+
+// 点数：`clamp(round(size × 4), 24, 320)`。
+export const DOTS_PER_PX = 4;
+export const MIN_DOTS = 24;
+export const MAX_DOTS = 320;
+
+// 任何点的投影半径都不小于 0.45 CSS px，更小的点会渲染成一层灰雾。
+export const MIN_DOT_RADIUS = 0.45;
+
+// 每帧连线容量，按所有 Activity 的最大需求预留。
+const SEGMENT_CAPACITY = 48;
+export const SEGMENT_STRIDE = 7;
+
+// 黄金角（约 137.5°）：斐波那契点阵的经度步长。
+const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+
+// connecting 闭环所在小圆：中心方向与角半径。
+export const LOOP_CENTER = normalize(0.25, 0.55, 0.8);
+export const LOOP_RADIUS = 0.75;
+
+const geometryCache = new Map<string, OrbGeometry>();
+const CACHE_LIMIT = 16;
+
+function normalize(x: number, y: number, z: number) {
+  const l = Math.hypot(x, y, z);
+  return [x / l, y / l, z / l] as const;
+}
 
 export function resolveDetail(cssSize: number): OrbDetail {
   return cssSize < COMPACT_THRESHOLD ? "compact" : "full";
 }
 
-function node(lat: number, lon: number): OrbNodeGeometry {
-  const r = Math.cos(lat);
-  const x = r * Math.sin(lon);
-  const z = r * Math.cos(lon);
-  // 极点处 x、z 都是 0，经度没有意义：统一记为 0。
-  return { x, y: Math.sin(lat), z, lon: r > 1e-6 ? Math.atan2(x, z) : 0 };
+export function resolveDotCount(cssSize: number) {
+  return Math.min(
+    MAX_DOTS,
+    Math.max(MIN_DOTS, Math.round(Math.max(0, cssSize) * DOTS_PER_PX)),
+  );
 }
 
-// 过两极、经度为 `lon` 的经线大圆。
-function meridian(lon: number): OrbCircle {
-  return { c: [0, 0, 0], u: [0, 1, 0], v: [Math.sin(lon), 0, Math.cos(lon)] };
+/**
+ * 点的基础半径（CSS px，不含深度缩放）：随尺寸次线性缩放，并随密度回落以保持覆盖率稳定。
+ *
+ * `rs = (size / 64) ** 0.6 × 0.72 × sqrt(4 / density)`，`density = count / size`。
+ */
+export function baseDotRadius(cssSize: number, count: number) {
+  if (cssSize <= 0) {
+    return MIN_DOT_RADIUS;
+  }
+  const density = count / cssSize;
+  return (cssSize / 64) ** 0.6 * 0.72 * Math.sqrt(DOTS_PER_PX / density);
 }
 
-const EQUATOR: OrbCircle = { c: [0, 0, 0], u: [1, 0, 0], v: [0, 0, 1] };
+// 球面点阵：`y = 1 - 2(i + 0.5) / n`，`θ = i × 137.5°`。不是经纬网格，没有极点聚集。
+function build(count: number, detail: OrbDetail): OrbGeometry {
+  const x = new Float32Array(count);
+  const y = new Float32Array(count);
+  const z = new Float32Array(count);
+  const lon = new Float32Array(count);
+  const beat = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
+    const yi = 1 - (2 * (i + 0.5)) / count;
+    const r = Math.sqrt(1 - yi * yi);
+    const theta = i * GOLDEN_ANGLE;
+    x[i] = r * Math.sin(theta);
+    y[i] = yi;
+    z[i] = r * Math.cos(theta);
+    lon[i] = Math.atan2(x[i]!, z[i]!);
+    beat[i] = (i * Math.SQRT2) % 1;
+  }
 
-// `full`：正二十面体的 12 个顶点——南北极各一个，北纬、南纬 26.57° 各一圈 5 个，
-// 两圈错开 36°。这是 12 个点在球面上最均匀的分布，两两角距不小于 63.4°。
-//
-// `compact`：正八面体的 6 个顶点——两极 + 赤道上 4 个（经度 45° 起，每 90° 一个），
-// 两两角距不小于 90°，20px 下仍能各自分辨。
-function buildNodes(detail: OrbDetail): OrbNodeGeometry[] {
-  const nodes: OrbNodeGeometry[] = [node(Math.PI / 2, 0)];
-  if (detail === "compact") {
-    for (let k = 0; k < 4; k++) {
-      nodes.push(node(0, Math.PI / 4 + (k * Math.PI) / 2));
+  const nearest = (px: number, py: number, pz: number, skip: number) => {
+    let best = 0;
+    let bestDot = -2;
+    for (let j = 0; j < count; j++) {
+      if (j === skip) {
+        continue;
+      }
+      const d = px * x[j]! + py * y[j]! + pz * z[j]!;
+      if (d > bestDot) {
+        bestDot = d;
+        best = j;
+      }
     }
-  } else {
-    const lat = Math.atan(0.5);
-    const step = TAU / 5;
-    for (let k = 0; k < 5; k++) {
-      nodes.push(node(lat, step / 2 + k * step));
-    }
-    for (let k = 0; k < 5; k++) {
-      nodes.push(node(-lat, k * step));
+    return best;
+  };
+
+  const neighbor = new Uint16Array(count);
+  for (let i = 0; i < count; i++) {
+    neighbor[i] = nearest(x[i]!, y[i]!, z[i]!, i);
+  }
+
+  // 闭环：在小圆上等距取点，再吸附到最近的点阵点（相邻重复的去掉）。
+  const loopSize = detail === "compact" ? 6 : 12;
+  const [cx, cy, cz] = LOOP_CENTER;
+  // 小圆的两条切向基：u ⟂ c，v = c × u。
+  const [ux, uy, uz] = normalize(cz, 0, -cx);
+  const vx = cy * uz - cz * uy;
+  const vy = cz * ux - cx * uz;
+  const vz = cx * uy - cy * ux;
+  const cosR = Math.cos(LOOP_RADIUS);
+  const sinR = Math.sin(LOOP_RADIUS);
+  const picks: number[] = [];
+  for (let k = 0; k < loopSize; k++) {
+    const a = (k / loopSize) * TAU;
+    const c = Math.cos(a) * sinR;
+    const s = Math.sin(a) * sinR;
+    const pick = nearest(
+      cx * cosR + ux * c + vx * s,
+      cy * cosR + uy * c + vy * s,
+      cz * cosR + uz * c + vz * s,
+      -1,
+    );
+    if (picks[picks.length - 1] !== pick && picks[0] !== pick) {
+      picks.push(pick);
     }
   }
-  nodes.push(node(-Math.PI / 2, 0));
-  return nodes;
+
+  return {
+    detail,
+    count,
+    x,
+    y,
+    z,
+    lon,
+    beat,
+    neighbor,
+    // 斐波那契点阵相邻点的角距约为 sqrt(4π / n)。
+    spacing: Math.sqrt((4 * Math.PI) / count),
+    loop: Uint16Array.from(picks),
+  };
 }
 
-// 基础结构「球面星格」：球面节点 + 中心核 + 极淡的骨架大圆。
-//
-// 所有 Activity 都在这同一套几何上运动，切换时身份保持连续。
-export function getGeometry(detail: OrbDetail): OrbGeometry {
-  const cached = geometryCache.get(detail);
+export function getGeometry(cssSize: number): OrbGeometry {
+  const count = resolveDotCount(cssSize);
+  const detail = resolveDetail(cssSize);
+  const key = `${detail}:${count}`;
+  const cached = geometryCache.get(key);
   if (cached) {
     return cached;
   }
-
-  const nodes = buildNodes(detail);
-  const antipode = nodes.map((a, i) => {
-    let best = i;
-    let bestDot = 2;
-    nodes.forEach((b, j) => {
-      const dot = a.x * b.x + a.y * b.y + a.z * b.z;
-      if (dot < bestDot) {
-        bestDot = dot;
-        best = j;
-      }
-    });
-    return best;
-  });
-  const axes = antipode
-    .map((j, i) => [i, j] as const)
-    .filter(([i, j]) => i < j);
-
-  const compact = detail === "compact";
-  const geometry: OrbGeometry = {
-    detail,
-    nodes,
-    antipode,
-    axes,
-    byLon: nodes
-      .map((_, i) => i)
-      .filter(i => Math.abs(nodes[i]!.y) < 0.99)
-      .sort((a, b) => nodes[a]!.lon - nodes[b]!.lon),
-    // compact：赤道上的 4 个节点；full：两圈节点之间的 10 条边组成的锯齿闭环。
-    loop: compact ? [1, 2, 3, 4] : [6, 1, 7, 2, 8, 3, 9, 4, 10, 5],
-    skeleton: compact
-      ? [EQUATOR]
-      : [EQUATOR, meridian(Math.PI / 4), meridian((Math.PI * 3) / 4)],
-    rim: compact,
-    nodeRadius: compact ? 0.17 : 0.105,
-    coreRadius: compact ? 0.2 : 0.16,
-    samples: compact ? 20 : 48,
-  };
-  geometryCache.set(detail, geometry);
+  if (geometryCache.size >= CACHE_LIMIT) {
+    geometryCache.clear();
+  }
+  const geometry = build(count, detail);
+  geometryCache.set(key, geometry);
   return geometry;
 }
 
-export function createFrame(nodeCount = MAX_NODES): OrbFrame {
+export function createFrame(capacity = MAX_DOTS): OrbFrame {
   return {
-    nodeCount,
-    nodeX: new Float32Array(nodeCount),
-    nodeY: new Float32Array(nodeCount),
-    nodeZ: new Float32Array(nodeCount),
-    nodeScale: new Float32Array(nodeCount),
-    nodeActive: new Float32Array(nodeCount),
-    coreScale: 1,
-    coreActive: 0,
-    skeletonAlpha: 1,
+    count: 0,
+    x: new Float32Array(capacity),
+    y: new Float32Array(capacity),
+    z: new Float32Array(capacity),
+    scale: new Float32Array(capacity),
+    active: new Float32Array(capacity),
     yaw: 0,
-    screenX: new Float32Array(nodeCount),
-    screenY: new Float32Array(nodeCount),
-    depth: new Float32Array(nodeCount),
-    order: new Uint8Array(nodeCount),
+    screenX: new Float32Array(capacity),
+    screenY: new Float32Array(capacity),
+    depth: new Float32Array(capacity),
     segments: new Float32Array(SEGMENT_CAPACITY * SEGMENT_STRIDE),
     segmentCount: 0,
-    curves: new Float32Array(CURVE_CAPACITY * CURVE_STRIDE),
-    curveCount: 0,
   };
 }
 
-// 把帧重置为静止的基础轮廓。
+// 把帧重置为静止的点阵球。
 export function resetFrame(frame: OrbFrame, geometry: OrbGeometry) {
-  frame.nodeCount = geometry.nodes.length;
-  for (let i = 0; i < frame.nodeCount; i++) {
-    const n = geometry.nodes[i]!;
-    frame.nodeX[i] = n.x;
-    frame.nodeY[i] = n.y;
-    frame.nodeZ[i] = n.z;
-    frame.nodeScale[i] = 1;
-    frame.nodeActive[i] = 0;
-  }
-  frame.coreScale = 1;
-  frame.coreActive = 0;
-  frame.skeletonAlpha = 1;
+  const count = Math.min(geometry.count, frame.x.length);
+  frame.count = count;
+  frame.x.set(geometry.x.subarray(0, count));
+  frame.y.set(geometry.y.subarray(0, count));
+  frame.z.set(geometry.z.subarray(0, count));
+  frame.scale.fill(1, 0, count);
+  frame.active.fill(0, 0, count);
   frame.yaw = 0;
   frame.segmentCount = 0;
-  frame.curveCount = 0;
 }
 
-// 把节点 `i` 放到 `geometry.nodes[i]` 方向、距球心 `radial` 的位置。
-export function placeNode(
+// 把点 `i` 放到它的球面方向上、距球心 `radial` 的位置。
+export function placeDot(
   frame: OrbFrame,
   geometry: OrbGeometry,
   i: number,
   radial: number,
 ) {
-  const n = geometry.nodes[i]!;
-  frame.nodeX[i] = n.x * radial;
-  frame.nodeY[i] = n.y * radial;
-  frame.nodeZ[i] = n.z * radial;
+  frame.x[i] = geometry.x[i]! * radial;
+  frame.y[i] = geometry.y[i]! * radial;
+  frame.z[i] = geometry.z[i]! * radial;
 }
 
 export function pushSegment(
@@ -196,81 +219,49 @@ export function pushSegment(
   frame.segmentCount++;
 }
 
-// 两个节点之间的弦。
-export function pushNodeSegment(
+// 两点之间的连线；`grow` < 1 时只画出从 `i` 出发的一段。
+export function pushDotSegment(
   frame: OrbFrame,
   i: number,
   j: number,
   alpha: number,
   grow = 1,
 ) {
-  const x = frame.nodeX[i]!;
-  const y = frame.nodeY[i]!;
-  const z = frame.nodeZ[i]!;
+  const x = frame.x[i]!;
+  const y = frame.y[i]!;
+  const z = frame.z[i]!;
   pushSegment(
     frame,
     x,
     y,
     z,
-    x + (frame.nodeX[j]! - x) * grow,
-    y + (frame.nodeY[j]! - y) * grow,
-    z + (frame.nodeZ[j]! - z) * grow,
+    x + (frame.x[j]! - x) * grow,
+    y + (frame.y[j]! - y) * grow,
+    z + (frame.z[j]! - z) * grow,
     alpha,
   );
 }
 
-export function pushCurve(
-  frame: OrbFrame,
-  circle: OrbCircle,
-  radius: number,
-  start: number,
-  end: number,
-  alpha: number,
-) {
-  const o = frame.curveCount * CURVE_STRIDE;
-  if (alpha <= 0.001 || radius <= 0.001 || o >= frame.curves.length) {
-    return;
-  }
-  const s = frame.curves;
-  s[o] = circle.c[0];
-  s[o + 1] = circle.c[1];
-  s[o + 2] = circle.c[2];
-  s[o + 3] = circle.u[0];
-  s[o + 4] = circle.u[1];
-  s[o + 5] = circle.u[2];
-  s[o + 6] = circle.v[0];
-  s[o + 7] = circle.v[1];
-  s[o + 8] = circle.v[2];
-  s[o + 9] = radius;
-  s[o + 10] = start;
-  s[o + 11] = end;
-  s[o + 12] = alpha;
-  frame.curveCount++;
-}
-
-// 节点状态（世界坐标、缩放、活动强度）与偏航角按权重混合；线段与曲线不做插值，
-// 而是各自按权重淡入淡出，由绘制层分别叠加两帧的覆盖层。这样切换过程中基础轮廓始终在，
-// 不会出现空白帧。
-export function blendNodes(
+// 点状态（世界坐标、缩放、活动强度）与偏航角按权重混合；连线不做插值，而是由绘制层
+// 按权重分别淡入淡出两帧的连线。这样切换过程中点阵始终在，不会出现空白帧。
+export function blendFrames(
   out: OrbFrame,
   from: OrbFrame,
   to: OrbFrame,
   k: number,
 ) {
-  const count = Math.min(from.nodeCount, to.nodeCount);
-  out.nodeCount = count;
+  const count = Math.min(from.count, to.count);
+  out.count = count;
   const j = 1 - k;
   for (let i = 0; i < count; i++) {
-    out.nodeX[i] = from.nodeX[i]! * j + to.nodeX[i]! * k;
-    out.nodeY[i] = from.nodeY[i]! * j + to.nodeY[i]! * k;
-    out.nodeZ[i] = from.nodeZ[i]! * j + to.nodeZ[i]! * k;
-    out.nodeScale[i] = from.nodeScale[i]! * j + to.nodeScale[i]! * k;
-    out.nodeActive[i] = from.nodeActive[i]! * j + to.nodeActive[i]! * k;
+    out.x[i] = from.x[i]! * j + to.x[i]! * k;
+    out.y[i] = from.y[i]! * j + to.y[i]! * k;
+    out.z[i] = from.z[i]! * j + to.z[i]! * k;
+    out.scale[i] = from.scale[i]! * j + to.scale[i]! * k;
+    out.active[i] = from.active[i]! * j + to.active[i]! * k;
   }
-  out.coreScale = from.coreScale * j + to.coreScale * k;
-  out.coreActive = from.coreActive * j + to.coreActive * k;
-  out.skeletonAlpha = from.skeletonAlpha * j + to.skeletonAlpha * k;
   out.yaw = from.yaw * j + to.yaw * k;
+  out.segmentCount = 0;
 }
 
 // 平滑的 0→1→0 脉冲（环形）：`x` 与中心 `c` 的环形距离在 `width` 内时取值。
@@ -290,6 +281,7 @@ export function bump(x: number, c: number, width: number) {
   return v * v * (3 - 2 * v);
 }
 
+// `edge0 > edge1` 时为递减的平滑阶跃。
 export function smoothstep(edge0: number, edge1: number, x: number) {
   const v = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
   return v * v * (3 - 2 * v);

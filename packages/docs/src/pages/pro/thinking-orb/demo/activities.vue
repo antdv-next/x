@@ -1,9 +1,9 @@
 <docs lang="zh-CN">
-七种 Activity：同一颗由球面节点、中心核与骨架大圆构成的球，只改变信号在球面上的流动方式。每种状态靠球面上的形态区分，而不是靠颜色。
+七种 Activity：同一颗只由点构成的点阵球，只改变点阵内部亮区的迁移方式与点的径向运动。每种状态靠球面上的形态区分，而不是靠颜色。
 </docs>
 
 <docs lang="en-US">
-The seven activities share one sphere of surface nodes, a core and skeleton great circles; only the way the signal moves over the sphere changes. Each state is told apart by its shape on the sphere, not by its color.
+The seven activities share one sphere made only of dots; only the way bright regions move through the lattice and how dots move radially changes. Each state is told apart by its shape on the sphere, not by its color.
 </docs>
 
 <script setup lang="ts">

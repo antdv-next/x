@@ -22,31 +22,37 @@ packageName: x-pro
 
 ## Visual Concept {#visual-concept}
 
-The figure is a "spherical lattice": a **sphere** made of nodes, a central core and skeleton great circles.
+The figure is a "dot-lattice sphere": **the whole sphere is made of dots only** — no core, no skeleton great circles, no outline and no glow.
 
-- **Nodes** are spread evenly over a unit sphere: 12 at avatar size and up (the vertices of an icosahedron), 6 at small sizes (the vertices of an octahedron).
-- The **core** sits at the center; the **skeleton** is three faint great circles — the equator and two perpendicular meridians — seen from about 18° above the equator, so they project as ellipses.
-- Three depth cues hold at once: front nodes cover back nodes and the core covers everything behind it (**occlusion**); nodes grow toward the viewer, with a front-to-back radius ratio of about 1.67 (**depth scaling**); back nodes and lines fade toward the background (**depth fading**).
-- The whole sphere only sways back and forth within ±30° of yaw; it never spins round at a constant rate.
+- Dots are spread evenly on a **Fibonacci sphere** (`y = 1 - 2(i + 0.5) / n`, consecutive dots about 137.5° apart in longitude) rather than a latitude–longitude grid, so nothing bunches up at the poles.
+- The dot count follows the size: `clamp(round(size × 4), 24, 320)` — about 80 dots at 20px and 256 at 64px, never fewer than 24.
+- The dot radius grows sub-linearly with size and shrinks with density so coverage stays stable: `(size / 64) ** 0.6 × 0.72 × sqrt(4 / density)`. No dot is ever smaller than 0.45px, which would render as a grey haze.
+- The camera is orthographic and looks down from about 18° above the equator. The sphere only sways back and forth within ±30° of yaw; it never spins round at a constant rate.
+- **Volume comes entirely from the density, size and brightness of the dots — no rings or core are drawn to help.** Three depth cues hold at once:
+  - **Depth scaling**: with `d = (z + 1) / 2` (0 = straight behind, 1 = straight ahead), a dot's projected radius is multiplied by `0.5 + 1.4d`, 1.9× the base radius at the front;
+  - **Depth fading**: opacity is `max(0, (d - 0.3) / 0.7)`, fully transparent in the back 30% of depth, so the far side never smears into a grey rim;
+  - **Occlusion**: dots are split by the sign of their depth into a back and a front bucket; the back is drawn first and front dots cover what lies behind them.
+- Each bucket gets a layer of `dotColor` first, then a layer of `activeColor`. Signal strength is expressed only as the opacity of the active layer, never by interpolating between the two colors per dot. Each layer is a single ink, so blending does not depend on draw order and no per-dot depth sort is needed.
 
-All seven activities share this sphere and only change **how the signal moves over it**, so the figure keeps its identity when the state changes. Each activity is recognized by its shape on the sphere; color only emphasizes the signal:
+All seven activities share this sphere and only change **how bright regions move through the lattice and how dots leave or return to the surface**, so the figure keeps its identity when the state changes. Each activity is recognized by its shape on the sphere; color only emphasizes the signal:
 
-| Activity     | Recommended agent phase                       | Shape on the sphere                                                                                     |
-| ------------ | --------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `thinking`   | Reasoning, planning, analysing the question   | The core probes both ways along an antipodal axis, lighting nodes where it exits; axes take turns       |
-| `searching`  | Search, retrieval, going through sources      | A latitude band sweeps from north to south (a moving ellipse) and lights the nodes inside it            |
-| `solving`    | Problem solving, constraints, combining plans | Nodes leave the surface radially in a tangle, then settle back one by one with a flash                  |
-| `working`    | Tool calls, code execution, long tasks        | An arc of signal travels round a tilted great-circle orbit and lights the nodes it passes               |
-| `connecting` | Connecting services, tools or sub-agents      | Nodes gather radially onto the sphere, link along neighbouring edges into a loop, then reach the core   |
-| `listening`  | Waiting for voice or text input               | Ripples spread outward from the sphere in the equatorial plane while nodes rise and fall radially       |
-| `responding` | Streaming the answer                          | A meridian sweeps across in reading order, lighting and linking nodes while the core sends signal ahead |
+| Activity     | Recommended agent phase                       | Shape on the sphere                                                                                            |
+| ------------ | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `thinking`   | Reasoning, planning, analysing the question   | Two antipodal bright patches light up in turn, spreading from a point and drawing back; the axes rotate        |
+| `searching`  | Search, retrieval, going through sources      | A latitude band sweeps from north to south (a moving ellipse) and lights the dots inside it                    |
+| `solving`    | Problem solving, constraints, combining plans | Dots leave the surface radially, tethered to neighbours, then settle back one by one with a flash              |
+| `working`    | Tool calls, code execution, long tasks        | An arc of signal travels along a tilted great circle, lighting the dots it passes and leaving a trail          |
+| `connecting` | Connecting services, tools or sub-agents      | Dots gather radially onto the sphere, a ring of nearest neighbours links into a loop, and its inside lights up |
+| `listening`  | Waiting for voice or text input               | Radial ripples spread from the front (concentric rings fading with depth) while dots rise and fall             |
+| `responding` | Streaming the answer                          | A meridian sweeps across the front in reading order, linking its dots north to south and leaving a glow        |
 
 Principles:
 
 - Motion is not random decoration: every figure is a deterministic function of time with no random numbers, and each 2.4–3.6s cycle loops seamlessly.
 - A calm rhythm: no constant fast spinning, flashing or large glows, so it can stay on screen in enterprise UIs.
-- Switching takes about 220ms: node positions, brightness and yaw interpolate while the old and new signals cross-fade; the sphere's outline is always visible.
-- **What 20px can do**: below 36px the orb switches to a compact sphere with six nodes, only the equator and an outline. It keeps the sphere's outline, depth and direction of motion readable, but telling all seven activities apart needs 40px or more (such as `avatar`). Pair inline orbs with visible status text when the exact phase matters.
+- Switching takes about 220ms: dot positions, brightness and yaw interpolate while the old and new links cross-fade; the lattice stays fully visible throughout.
+- The sphere relies on the contrast of the dots themselves, so `dotColor` defaults to `colorTextTertiary`, and to the brighter `colorTextSecondary` in dark themes. Avoid very faint custom colors, or the sphere turns into a grey disc.
+- **What 20px can do**: below 36px no links are drawn. The orb keeps the sphere's outline, depth and direction of motion readable, but telling all seven activities apart needs 40px or more (such as `avatar`). Pair inline orbs with visible status text when the exact phase matters.
 - In RTL the sphere is not mirrored; only the directional `responding` sweeps right to left.
 
 ## Accessibility {#accessibility}
@@ -59,10 +65,10 @@ Principles:
 
 ## Performance {#performance}
 
-- Drawn with Canvas 2D: 3D rotation, orthographic projection and depth sorting run in plain TypeScript inside the engine, with no WebGL, SVG filters or animation libraries and no new runtime dependency, so many instances on one page never hit the browser's WebGL context limit.
+- Drawn with Canvas 2D: 3D rotation, orthographic projection and depth bucketing run in plain TypeScript inside the engine, with no WebGL, SVG filters or animation libraries and no new runtime dependency, so many instances on one page never hit the browser's WebGL context limit.
 - All instances on a page share one `requestAnimationFrame` loop; a paused or reduced-motion orb with no transition in flight does not subscribe at all and draws only when something changes.
 - Time stops advancing when the orb leaves the viewport (`IntersectionObserver`) or the page is hidden (`visibilitychange`), and resumes from the same phase.
-- Each frame only paints the canvas, never writes reactive Vue state, reuses fixed-size buffers (including an insertion sort for depth order) and creates no gradients.
+- Each frame only paints the canvas, never writes reactive Vue state, reuses fixed-size buffers and creates no gradients. Dots are only split into a back and a front bucket by the sign of their depth, and dots sharing an opacity level are filled as one path, so a frame is O(n) with no sorting. A frame draws about 100–300 dots (20–64px); the shared clock, off-screen pausing and the DPR cap keep that cheap.
 - Device pixel ratio is capped at 2; size changes update the canvas through `ResizeObserver`.
 - Animation follows real time, advancing at most 1/15s per frame, so a stall never fast-forwards it.
 - SSR does not touch `window`, `document` or the canvas; drawing starts after mount.
