@@ -1,0 +1,1822 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="x-pro ThinkingOrb 七种活动状态的 Canvas 2D 动效样张"
+    />
+    <title>ThinkingOrb · 动效样张</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0b0d12;
+        --bg-elevated: rgba(17, 20, 28, 0.78);
+        --bg-strong: #12151d;
+        --bg-soft: rgba(255, 255, 255, 0.035);
+        --surface-hover: rgba(255, 255, 255, 0.06);
+        --line: rgba(234, 239, 250, 0.1);
+        --line-strong: rgba(234, 239, 250, 0.18);
+        --text: #f2f4f8;
+        --text-muted: #969caa;
+        --text-faint: #656b78;
+        --accent: #8da4ff;
+        --accent-strong: #b5c2ff;
+        --accent-soft: rgba(141, 164, 255, 0.13);
+        --hero-glow: rgba(99, 118, 255, 0.14);
+        --shadow: 0 22px 80px rgba(0, 0, 0, 0.36);
+        --font:
+          "Geist", "DM Sans", "PingFang SC", "Hiragino Sans GB",
+          "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
+      }
+
+      :root[data-theme="light"] {
+        color-scheme: light;
+        --bg: #f4f5f8;
+        --bg-elevated: rgba(255, 255, 255, 0.84);
+        --bg-strong: #ffffff;
+        --bg-soft: rgba(29, 35, 52, 0.035);
+        --surface-hover: rgba(29, 35, 52, 0.055);
+        --line: rgba(30, 36, 52, 0.1);
+        --line-strong: rgba(30, 36, 52, 0.18);
+        --text: #1b1f2b;
+        --text-muted: #626978;
+        --text-faint: #9399a6;
+        --accent: #3559e8;
+        --accent-strong: #2346d2;
+        --accent-soft: rgba(53, 89, 232, 0.1);
+        --hero-glow: rgba(76, 105, 238, 0.12);
+        --shadow: 0 22px 70px rgba(43, 50, 70, 0.1);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html {
+        min-width: 320px;
+        background: var(--bg);
+      }
+
+      body {
+        min-height: 100vh;
+        margin: 0;
+        overflow-x: hidden;
+        background:
+          radial-gradient(circle at 16% -8%, var(--hero-glow), transparent 34rem),
+          radial-gradient(circle at 88% 20%, rgba(118, 139, 255, 0.06), transparent 28rem),
+          var(--bg);
+        color: var(--text);
+        font-family: var(--font);
+        -webkit-font-smoothing: antialiased;
+        text-rendering: optimizeLegibility;
+      }
+
+      button,
+      input {
+        font: inherit;
+      }
+
+      button {
+        color: inherit;
+      }
+
+      .page {
+        width: min(1220px, calc(100% - 40px));
+        margin: 0 auto;
+        padding: 24px 0 72px;
+      }
+
+      .topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 24px;
+        min-height: 52px;
+        padding-bottom: 22px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: max-content;
+      }
+
+      .brand-mark {
+        position: relative;
+        width: 30px;
+        height: 30px;
+        border: 1px solid var(--line-strong);
+        border-radius: 10px;
+        background: var(--bg-soft);
+      }
+
+      .brand-mark::before,
+      .brand-mark::after {
+        position: absolute;
+        content: "";
+        border-radius: 999px;
+      }
+
+      .brand-mark::before {
+        inset: 7px;
+        border: 1px solid var(--line-strong);
+        transform: rotate(45deg);
+      }
+
+      .brand-mark::after {
+        width: 5px;
+        height: 5px;
+        top: 12px;
+        left: 12px;
+        background: var(--accent);
+        box-shadow: 0 0 14px color-mix(in srgb, var(--accent), transparent 30%);
+      }
+
+      .brand-copy {
+        display: flex;
+        align-items: baseline;
+        gap: 9px;
+        letter-spacing: -0.02em;
+      }
+
+      .brand-name {
+        font-size: 14px;
+        font-weight: 650;
+      }
+
+      .brand-context {
+        color: var(--text-faint);
+        font-size: 11px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .controls {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+      }
+
+      .segmented {
+        display: flex;
+        align-items: center;
+        height: 36px;
+        padding: 3px;
+        border: 1px solid var(--line);
+        border-radius: 11px;
+        background: var(--bg-soft);
+      }
+
+      .segmented button {
+        min-width: 48px;
+        height: 28px;
+        padding: 0 11px;
+        border: 0;
+        border-radius: 8px;
+        background: transparent;
+        color: var(--text-muted);
+        font-size: 12px;
+        cursor: pointer;
+        transition:
+          color 180ms ease,
+          background 180ms ease,
+          box-shadow 180ms ease;
+      }
+
+      .segmented button:hover {
+        color: var(--text);
+      }
+
+      .segmented button[aria-pressed="true"] {
+        background: var(--bg-strong);
+        color: var(--text);
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+      }
+
+      .speed-control {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        height: 36px;
+        padding: 0 12px;
+        border: 1px solid var(--line);
+        border-radius: 11px;
+        background: var(--bg-soft);
+        color: var(--text-muted);
+        font-size: 11px;
+      }
+
+      .speed-control span {
+        min-width: 26px;
+        color: var(--text);
+        font-variant-numeric: tabular-nums;
+        text-align: right;
+      }
+
+      input[type="range"] {
+        width: 94px;
+        height: 16px;
+        margin: 0;
+        accent-color: var(--accent);
+        cursor: pointer;
+      }
+
+      .pause-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        height: 36px;
+        padding: 0 13px;
+        border: 1px solid var(--line);
+        border-radius: 11px;
+        background: var(--bg-soft);
+        color: var(--text-muted);
+        font-size: 12px;
+        cursor: pointer;
+        transition:
+          color 180ms ease,
+          border-color 180ms ease,
+          background 180ms ease;
+      }
+
+      .pause-button:hover {
+        border-color: var(--line-strong);
+        background: var(--surface-hover);
+        color: var(--text);
+      }
+
+      .pause-icon {
+        width: 9px;
+        height: 10px;
+        border-right: 2px solid currentColor;
+        border-left: 2px solid currentColor;
+      }
+
+      .pause-button[data-paused="true"] .pause-icon {
+        width: 0;
+        height: 0;
+        border-top: 5px solid transparent;
+        border-right: 0;
+        border-bottom: 5px solid transparent;
+        border-left: 8px solid currentColor;
+      }
+
+      button:focus-visible,
+      input:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 3px;
+      }
+
+      .hero {
+        position: relative;
+        display: grid;
+        grid-template-columns: minmax(240px, 0.78fr) minmax(390px, 1.22fr);
+        align-items: center;
+        min-height: 500px;
+        margin-top: 22px;
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-radius: 28px;
+        background:
+          linear-gradient(135deg, var(--bg-elevated), transparent 60%),
+          var(--bg-soft);
+        box-shadow: var(--shadow);
+      }
+
+      .hero::before {
+        position: absolute;
+        inset: 0;
+        content: "";
+        pointer-events: none;
+        opacity: 0.35;
+        background-image: radial-gradient(var(--line-strong) 0.7px, transparent 0.7px);
+        background-size: 18px 18px;
+        mask-image: linear-gradient(90deg, transparent 5%, #000 50%, transparent 95%);
+      }
+
+      .hero-copy {
+        position: relative;
+        z-index: 1;
+        align-self: stretch;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        padding: 54px clamp(28px, 5vw, 68px);
+      }
+
+      .hero-copy.is-switching > * {
+        animation: copy-in 340ms cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      @keyframes copy-in {
+        from {
+          opacity: 0;
+          transform: translateY(7px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      .eyebrow {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 34px;
+        color: var(--text-faint);
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+
+      .eyebrow::before {
+        width: 24px;
+        height: 1px;
+        content: "";
+        background: var(--accent);
+      }
+
+      .hero-index {
+        margin-bottom: 14px;
+        color: var(--accent);
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: 0.08em;
+      }
+
+      .hero-title {
+        margin: 0;
+        font-size: clamp(42px, 6vw, 76px);
+        font-weight: 520;
+        letter-spacing: -0.055em;
+        line-height: 0.98;
+      }
+
+      .hero-title-en {
+        display: block;
+        margin-top: 10px;
+        color: var(--text-muted);
+        font-size: clamp(14px, 1.8vw, 19px);
+        font-weight: 430;
+        letter-spacing: 0.02em;
+      }
+
+      .hero-description {
+        max-width: 330px;
+        min-height: 58px;
+        margin: 28px 0 0;
+        color: var(--text-muted);
+        font-size: 14px;
+        line-height: 1.75;
+      }
+
+      .hero-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 7px;
+        margin-top: 28px;
+      }
+
+      .meta-chip {
+        padding: 6px 9px;
+        border: 1px solid var(--line);
+        border-radius: 7px;
+        background: var(--bg-soft);
+        color: var(--text-faint);
+        font-size: 10px;
+        letter-spacing: 0.03em;
+      }
+
+      .hero-stage {
+        position: relative;
+        display: grid;
+        place-items: center;
+        height: 100%;
+        min-height: 500px;
+      }
+
+      .hero-stage::before,
+      .hero-stage::after {
+        position: absolute;
+        content: "";
+        border-radius: 999px;
+        pointer-events: none;
+      }
+
+      .hero-stage::before {
+        width: min(70%, 440px);
+        aspect-ratio: 1;
+        border: 1px solid var(--line);
+        opacity: 0.85;
+      }
+
+      .hero-stage::after {
+        width: min(52%, 330px);
+        aspect-ratio: 1;
+        border: 1px dashed var(--line);
+        opacity: 0.58;
+      }
+
+      .hero-stage-glow {
+        position: absolute;
+        width: 44%;
+        aspect-ratio: 1;
+        border-radius: 999px;
+        background: var(--accent);
+        opacity: 0.035;
+        filter: blur(46px);
+      }
+
+      #heroCanvas {
+        position: relative;
+        z-index: 1;
+        width: min(78%, 470px);
+        aspect-ratio: 1;
+      }
+
+      .state-section {
+        margin-top: 56px;
+      }
+
+      .section-heading {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 24px;
+        margin-bottom: 20px;
+      }
+
+      .section-heading h2 {
+        margin: 0;
+        font-size: 21px;
+        font-weight: 580;
+        letter-spacing: -0.025em;
+      }
+
+      .section-heading p {
+        max-width: 430px;
+        margin: 0;
+        color: var(--text-muted);
+        font-size: 12px;
+        line-height: 1.65;
+        text-align: right;
+      }
+
+      .state-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+      }
+
+      .state-card {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        min-height: 258px;
+        padding: 18px;
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        background: var(--bg-soft);
+        text-align: left;
+        cursor: pointer;
+        transition:
+          border-color 220ms ease,
+          background 220ms ease,
+          transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      .state-card:hover {
+        border-color: var(--line-strong);
+        background: var(--surface-hover);
+        transform: translateY(-2px);
+      }
+
+      .state-card[aria-pressed="true"] {
+        border-color: color-mix(in srgb, var(--accent), transparent 55%);
+        background: color-mix(in srgb, var(--accent-soft), var(--bg-soft));
+      }
+
+      .state-card[aria-pressed="true"]::after {
+        position: absolute;
+        top: 16px;
+        right: 16px;
+        width: 5px;
+        height: 5px;
+        content: "";
+        border-radius: 999px;
+        background: var(--accent);
+        box-shadow: 0 0 10px var(--accent);
+      }
+
+      .card-orb {
+        display: grid;
+        place-items: center;
+        height: 112px;
+      }
+
+      .card-orb canvas {
+        width: 104px;
+        height: 104px;
+      }
+
+      .card-number {
+        margin-bottom: 6px;
+        color: var(--text-faint);
+        font-size: 9px;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: 0.12em;
+      }
+
+      .card-title {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        margin: 0;
+        font-size: 17px;
+        font-weight: 580;
+        letter-spacing: -0.02em;
+      }
+
+      .card-title span {
+        color: var(--text-faint);
+        font-size: 10px;
+        font-weight: 500;
+        letter-spacing: 0.04em;
+      }
+
+      .card-description {
+        margin: 8px 0 16px;
+        color: var(--text-muted);
+        font-size: 11px;
+        line-height: 1.55;
+      }
+
+      .inline-preview {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: auto;
+        padding-top: 11px;
+        border-top: 1px solid var(--line);
+        color: var(--text-faint);
+        font-size: 10px;
+      }
+
+      .inline-preview canvas {
+        width: 20px;
+        height: 20px;
+        flex: none;
+      }
+
+      .notes {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+        margin-top: 48px;
+      }
+
+      .note {
+        padding: 18px 20px;
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        background: var(--bg-soft);
+      }
+
+      .note-label {
+        margin-bottom: 9px;
+        color: var(--accent);
+        font-size: 10px;
+        font-weight: 650;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .note p {
+        margin: 0;
+        color: var(--text-muted);
+        font-size: 12px;
+        line-height: 1.65;
+      }
+
+      .footer {
+        display: flex;
+        justify-content: space-between;
+        gap: 24px;
+        margin-top: 34px;
+        padding-top: 18px;
+        border-top: 1px solid var(--line);
+        color: var(--text-faint);
+        font-size: 10px;
+        letter-spacing: 0.03em;
+      }
+
+      @media (max-width: 980px) {
+        .hero {
+          grid-template-columns: 1fr;
+        }
+
+        .hero-copy {
+          padding-bottom: 0;
+        }
+
+        .hero-stage {
+          min-height: 390px;
+        }
+
+        #heroCanvas {
+          width: min(82%, 390px);
+        }
+
+        .state-grid {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+      }
+
+      @media (max-width: 720px) {
+        .page {
+          width: min(100% - 24px, 620px);
+          padding-top: 12px;
+        }
+
+        .topbar {
+          align-items: flex-start;
+          flex-direction: column;
+          gap: 14px;
+        }
+
+        .controls {
+          justify-content: flex-start;
+          width: 100%;
+        }
+
+        .hero {
+          margin-top: 12px;
+          border-radius: 22px;
+        }
+
+        .hero-copy {
+          padding: 36px 24px 10px;
+        }
+
+        .hero-stage {
+          min-height: 330px;
+        }
+
+        .hero-stage::before {
+          width: 78%;
+        }
+
+        .hero-stage::after {
+          width: 58%;
+        }
+
+        .hero-description {
+          min-height: 0;
+          margin-top: 20px;
+        }
+
+        .state-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .state-card {
+          min-height: 240px;
+          padding: 14px;
+        }
+
+        .card-orb {
+          height: 102px;
+        }
+
+        .card-orb canvas {
+          width: 94px;
+          height: 94px;
+        }
+
+        .notes {
+          grid-template-columns: 1fr;
+        }
+
+        .section-heading {
+          align-items: flex-start;
+          flex-direction: column;
+          gap: 8px;
+        }
+
+        .section-heading p {
+          text-align: left;
+        }
+
+        .footer {
+          flex-direction: column;
+          gap: 8px;
+        }
+      }
+
+      @media (max-width: 430px) {
+        .speed-control {
+          padding-inline: 10px;
+        }
+
+        input[type="range"] {
+          width: 72px;
+        }
+
+        .state-grid {
+          grid-template-columns: 1fr;
+        }
+
+        .state-card {
+          min-height: 220px;
+        }
+
+        .card-orb {
+          height: 100px;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          scroll-behavior: auto !important;
+        }
+
+        .hero-copy.is-switching > * {
+          animation: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="page">
+      <header class="topbar">
+        <div class="brand" aria-label="ThinkingOrb x-pro 动效样张">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <div class="brand-copy">
+            <span class="brand-name">ThinkingOrb</span>
+            <span class="brand-context">x-pro motion study</span>
+          </div>
+        </div>
+
+        <div class="controls">
+          <div class="segmented" role="group" aria-label="主题">
+            <button type="button" data-theme-value="dark" aria-pressed="true">
+              深色
+            </button>
+            <button type="button" data-theme-value="light" aria-pressed="false">
+              浅色
+            </button>
+          </div>
+          <label class="speed-control">
+            <span>速度</span>
+            <input
+              id="speed"
+              type="range"
+              min="0.4"
+              max="2"
+              value="1"
+              step="0.1"
+              aria-label="动画速度"
+            />
+            <span id="speedValue">1.0×</span>
+          </label>
+          <button
+            class="pause-button"
+            id="pause"
+            type="button"
+            data-paused="false"
+            aria-pressed="false"
+          >
+            <span class="pause-icon" aria-hidden="true"></span>
+            <span>暂停</span>
+          </button>
+        </div>
+      </header>
+
+      <section class="hero" aria-labelledby="heroTitle">
+        <div class="hero-copy" id="heroCopy">
+          <div class="eyebrow">Agent activity indicator</div>
+          <div class="hero-index" id="heroIndex">STATE 01 / 07</div>
+          <h1 class="hero-title" id="heroTitle">
+            思考
+            <span class="hero-title-en" id="heroTitleEn">Thinking</span>
+          </h1>
+          <p class="hero-description" id="heroDescription">
+            两个信号点沿内部轨道缓慢交替，表示 Agent 正在形成推理。
+          </p>
+          <div class="hero-meta" aria-label="实现信息">
+            <span class="meta-chip">Canvas 2D</span>
+            <span class="meta-chip">6 NODES</span>
+            <span class="meta-chip">12 EDGES</span>
+            <span class="meta-chip">TOKEN THEME</span>
+          </div>
+        </div>
+
+        <div class="hero-stage">
+          <span class="hero-stage-glow" aria-hidden="true"></span>
+          <canvas id="heroCanvas" aria-hidden="true"></canvas>
+        </div>
+      </section>
+
+      <section class="state-section" aria-labelledby="statesTitle">
+        <div class="section-heading">
+          <h2 id="statesTitle">七种活动状态</h2>
+          <p>
+            点击任意状态查看大尺寸动效。每张卡片同时展示 20px
+            行内尺寸，骨架始终保持一致，只替换活动信号。
+          </p>
+        </div>
+        <div class="state-grid" id="stateGrid"></div>
+      </section>
+
+      <section class="notes" aria-label="设计说明">
+        <article class="note">
+          <div class="note-label">FORM</div>
+          <p>固定节点骨架形成稳定的视觉身份，活动变化集中在局部路径。</p>
+        </article>
+        <article class="note">
+          <div class="note-label">MOTION</div>
+          <p>信号包、扫描面和连线承担状态语义，避免持续旋转造成视觉噪音。</p>
+        </article>
+        <article class="note">
+          <div class="note-label">SIZE</div>
+          <p>20px 降低节点与线条密度，64px 保留完整结构与更细的轨迹。</p>
+        </article>
+      </section>
+
+      <footer class="footer">
+        <span>x-pro · ThinkingOrb concept preview</span>
+        <span>Canvas 2D · reduced motion ready · no runtime dependencies</span>
+      </footer>
+    </main>
+
+    <script>
+      const STATE_DATA = {
+        thinking: {
+          index: "01",
+          title: "思考",
+          titleEn: "Thinking",
+          description: "两个信号点沿内部轨道缓慢交替，表示 Agent 正在形成推理。",
+          cardDescription: "两个内部信号缓慢交替。",
+          phrase: "正在思考",
+        },
+        searching: {
+          index: "02",
+          title: "搜索",
+          titleEn: "Searching",
+          description: "扫描面从球体一侧移向另一侧，经过的节点依次被点亮。",
+          cardDescription: "扫描面推动节点依次响应。",
+          phrase: "正在搜索",
+        },
+        solving: {
+          index: "03",
+          title: "求解",
+          titleEn: "Solving",
+          description: "两组边线交替排列，模拟约束正在尝试组合并逐步归位。",
+          cardDescription: "边线组合交替并逐渐归位。",
+          phrase: "正在求解",
+        },
+        working: {
+          index: "04",
+          title: "工作",
+          titleEn: "Working",
+          description: "小型信号包沿固定边线运行，表达工具调用和长任务正在推进。",
+          cardDescription: "信号包沿固定路径运行。",
+          phrase: "正在工作",
+        },
+        connecting: {
+          index: "05",
+          title: "连接",
+          titleEn: "Connecting",
+          description: "外部节点向球体汇聚并建立连线，表示正在连接工具或子 Agent。",
+          cardDescription: "外部节点汇聚并建立连接。",
+          phrase: "正在连接",
+        },
+        listening: {
+          index: "06",
+          title: "聆听",
+          titleEn: "Listening",
+          description: "同心的纬线向中心收束，形成克制的呼吸节律，等待用户输入。",
+          cardDescription: "纬线向中心周期性收束。",
+          phrase: "正在聆听",
+        },
+        responding: {
+          index: "07",
+          title: "回应",
+          titleEn: "Responding",
+          description: "一条活动信号从球体顶部流向底部，表达内容正在流式输出。",
+          cardDescription: "信号沿经线向下流式展开。",
+          phrase: "正在回应",
+        },
+      };
+
+      const STATE_ORDER = Object.keys(STATE_DATA);
+      const NODES = [
+        [-1, 0, 0],
+        [1, 0, 0],
+        [0, -1, 0],
+        [0, 1, 0],
+        [0, 0, 1],
+        [0, 0, -1],
+      ];
+      const EDGES = [
+        [0, 2],
+        [0, 3],
+        [0, 4],
+        [0, 5],
+        [1, 2],
+        [1, 3],
+        [1, 4],
+        [1, 5],
+        [2, 4],
+        [2, 5],
+        [3, 4],
+        [3, 5],
+      ];
+      const SOLVE_GROUP_A = [
+        [0, 3],
+        [3, 1],
+        [1, 2],
+        [2, 0],
+      ];
+      const SOLVE_GROUP_B = [
+        [4, 3],
+        [3, 5],
+        [5, 2],
+        [2, 4],
+      ];
+      const WORKING_PATHS = [
+        [0, 3, 1, 2, 0],
+        [4, 3, 5, 2, 4],
+      ];
+      const PALETTES = {
+        dark: {
+          ink: "233, 238, 249",
+          accent: "141, 164, 255",
+          accentStrong: "190, 201, 255",
+        },
+        light: {
+          ink: "31, 37, 52",
+          accent: "52, 89, 232",
+          accentStrong: "34, 67, 203",
+        },
+      };
+
+      const rgba = (rgb, alpha) => `rgba(${rgb}, ${alpha})`;
+      const clamp = (value, min = 0, max = 1) =>
+        Math.min(max, Math.max(min, value));
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const smoothstep = (value) => {
+        const t = clamp(value);
+        return t * t * (3 - 2 * t);
+      };
+      const easeOutCubic = (value) => 1 - Math.pow(1 - clamp(value), 3);
+      const triangleWave = (value) => 1 - Math.abs((value % 1) * 2 - 1);
+
+      class ThinkingOrb {
+        constructor(canvas, state, theme = "dark") {
+          this.canvas = canvas;
+          this.ctx = canvas.getContext("2d");
+          this.state = state;
+          this.previousState = null;
+          this.transitionStartedAt = 0;
+          this.transitionDuration = 260;
+          this.theme = theme;
+          this.time = Math.random() * 14;
+          this.speed = 1;
+          this.paused = false;
+          this.width = 0;
+          this.height = 0;
+          this.dpr = 1;
+          this.projected = [];
+          this.resizeObserver = new ResizeObserver(() => this.resize());
+          this.resizeObserver.observe(canvas);
+          this.resize();
+        }
+
+        resize() {
+          const rect = this.canvas.getBoundingClientRect();
+          if (!rect.width || !rect.height) return;
+          this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+          this.width = rect.width;
+          this.height = rect.height;
+          this.canvas.width = Math.round(rect.width * this.dpr);
+          this.canvas.height = Math.round(rect.height * this.dpr);
+        }
+
+        setState(nextState) {
+          if (nextState === this.state) return;
+          this.previousState = this.state;
+          this.state = nextState;
+          this.transitionStartedAt = performance.now();
+        }
+
+        setTheme(theme) {
+          this.theme = theme;
+        }
+
+        setSpeed(speed) {
+          this.speed = speed;
+        }
+
+        setPaused(paused) {
+          this.paused = paused;
+        }
+
+        projectPoint(point, rotation, radius) {
+          const [x, y, z] = point;
+          const cosY = Math.cos(rotation.y);
+          const sinY = Math.sin(rotation.y);
+          const cosX = Math.cos(rotation.x);
+          const sinX = Math.sin(rotation.x);
+          const x1 = x * cosY - z * sinY;
+          const z1 = x * sinY + z * cosY;
+          const y1 = y * cosX - z1 * sinX;
+          const z2 = y * sinX + z1 * cosX;
+          const perspective = 1 / (1 - z2 * 0.12);
+          return {
+            x: this.width / 2 + x1 * radius * perspective,
+            y: this.height / 2 + y1 * radius * perspective,
+            z: z2,
+            scale: perspective,
+          };
+        }
+
+        render(now) {
+          if (!this.width || !this.height || !this.ctx) return;
+          const ctx = this.ctx;
+          ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+          ctx.clearRect(0, 0, this.width, this.height);
+
+          const radius =
+            Math.min(this.width, this.height) * (this.width < 32 ? 0.29 : 0.33);
+          const rotation = {
+            y: -0.38 + Math.sin(this.time * 0.16) * 0.025,
+            x: 0.25,
+          };
+
+          this.projected = NODES.map((node) =>
+            this.projectPoint(node, rotation, radius),
+          );
+          this.drawBase(radius, rotation);
+
+          let transitionProgress = 1;
+          if (this.previousState) {
+            transitionProgress = clamp(
+              (now - this.transitionStartedAt) / this.transitionDuration,
+            );
+            this.drawActivity(
+              this.previousState,
+              1 - smoothstep(transitionProgress),
+              radius,
+            );
+            if (transitionProgress >= 1) this.previousState = null;
+          }
+          this.drawActivity(
+            this.state,
+            this.previousState ? smoothstep(transitionProgress) : 1,
+            radius,
+          );
+        }
+
+        drawBase(radius, rotation) {
+          const ctx = this.ctx;
+          const palette = PALETTES[this.theme];
+          const small = this.width < 32;
+          const lineWidth = small ? 0.55 : Math.max(0.72, this.width * 0.00165);
+          const nodeRadius = small
+            ? 0.8
+            : Math.max(1, Math.min(4.4, this.width * 0.013));
+
+          const sortedEdges = EDGES.map((edge) => ({
+            edge,
+            depth:
+              (this.projected[edge[0]].z + this.projected[edge[1]].z) / 2,
+          })).sort((a, b) => a.depth - b.depth);
+
+          ctx.save();
+          ctx.lineCap = "round";
+          for (const { edge, depth } of sortedEdges) {
+            const a = this.projected[edge[0]];
+            const b = this.projected[edge[1]];
+            const depthAlpha = 0.06 + (depth + 1) * 0.06;
+            ctx.strokeStyle = rgba(palette.ink, depthAlpha);
+            ctx.lineWidth = lineWidth * ((depth + 1) * 0.35 + 0.65);
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(b.x, b.y);
+            ctx.stroke();
+
+            if (!small) {
+              const mx = lerp(a.x, b.x, 0.5);
+              const my = lerp(a.y, b.y, 0.5);
+              ctx.fillStyle = rgba(palette.ink, 0.16 + (depth + 1) * 0.08);
+              ctx.beginPath();
+              ctx.arc(mx, my, nodeRadius * 0.36, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+
+          if (!small) {
+            ctx.strokeStyle = rgba(palette.ink, 0.075);
+            ctx.lineWidth = Math.max(0.6, lineWidth * 0.8);
+            ctx.setLineDash([2, 6]);
+            ctx.beginPath();
+            ctx.ellipse(
+              this.width / 2,
+              this.height / 2,
+              radius * 0.62,
+              radius * 0.2,
+              -0.36,
+              0,
+              Math.PI * 2,
+            );
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.ellipse(
+              this.width / 2,
+              this.height / 2,
+              radius * 0.48,
+              radius * 0.15,
+              0.82,
+              0,
+              Math.PI * 2,
+            );
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+
+          const sortedNodes = this.projected
+            .map((point, index) => ({ point, index }))
+            .sort((a, b) => a.point.z - b.point.z);
+          for (const { point } of sortedNodes) {
+            const depth = (point.z + 1) / 2;
+            const alpha = small ? 0.42 + depth * 0.45 : 0.24 + depth * 0.62;
+            ctx.fillStyle = rgba(palette.ink, alpha);
+            ctx.beginPath();
+            ctx.arc(
+              point.x,
+              point.y,
+              nodeRadius * (0.64 + depth * 0.48),
+              0,
+              Math.PI * 2,
+            );
+            ctx.fill();
+          }
+
+          const center = this.projectPoint([0, 0, 0], rotation, radius);
+          ctx.fillStyle = rgba(palette.ink, small ? 0.32 : 0.22);
+          ctx.beginPath();
+          ctx.arc(center.x, center.y, Math.max(0.75, nodeRadius * 0.62), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        drawActivity(state, alpha, radius) {
+          if (alpha <= 0.002) return;
+          this.ctx.save();
+          this.ctx.globalAlpha = alpha;
+          switch (state) {
+            case "thinking":
+              this.drawThinking(radius);
+              break;
+            case "searching":
+              this.drawSearching(radius);
+              break;
+            case "solving":
+              this.drawSolving(radius);
+              break;
+            case "working":
+              this.drawWorking(radius);
+              break;
+            case "connecting":
+              this.drawConnecting(radius);
+              break;
+            case "listening":
+              this.drawListening(radius);
+              break;
+            case "responding":
+              this.drawResponding(radius);
+              break;
+          }
+          this.ctx.restore();
+        }
+
+        drawSignal(point, size, alpha = 1) {
+          const ctx = this.ctx;
+          const palette = PALETTES[this.theme];
+          const glowRadius = size * 4.8;
+          const gradient = ctx.createRadialGradient(
+            point.x,
+            point.y,
+            0,
+            point.x,
+            point.y,
+            glowRadius,
+          );
+          gradient.addColorStop(0, rgba(palette.accentStrong, 0.9 * alpha));
+          gradient.addColorStop(0.22, rgba(palette.accent, 0.34 * alpha));
+          gradient.addColorStop(1, rgba(palette.accent, 0));
+          ctx.fillStyle = gradient;
+          ctx.beginPath();
+          ctx.arc(point.x, point.y, glowRadius, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = rgba(palette.accentStrong, alpha);
+          ctx.beginPath();
+          ctx.arc(point.x, point.y, size, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        drawAccentEdge(aIndex, bIndex, alpha, width = 1.2) {
+          const ctx = this.ctx;
+          const palette = PALETTES[this.theme];
+          const a = this.projected[aIndex];
+          const b = this.projected[bIndex];
+          ctx.strokeStyle = rgba(palette.accent, alpha);
+          ctx.lineWidth = width;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+          ctx.stroke();
+        }
+
+        drawThinking(radius) {
+          const ctx = this.ctx;
+          const palette = PALETTES[this.theme];
+          const small = this.width < 32;
+          const base = NODES.map((node) =>
+            this.projectPoint(
+              node,
+              {
+                y: -0.38 + Math.sin(this.time * 0.16) * 0.025,
+                x: 0.25,
+              },
+              radius,
+            ),
+          );
+          const rotation = {
+            y: -0.38 + Math.sin(this.time * 0.16) * 0.025,
+            x: 0.25,
+          };
+          const t1 = this.time * 0.82;
+          const t2 = this.time * 0.68 + 1.6;
+          const signalA = this.projectPoint(
+            [
+              Math.cos(t1) * 0.47,
+              Math.sin(t1 * 1.17) * 0.18,
+              Math.sin(t1) * 0.38,
+            ],
+            rotation,
+            radius,
+          );
+          const signalB = this.projectPoint(
+            [
+              Math.cos(t2) * 0.31,
+              Math.sin(t2) * 0.27,
+              Math.sin(t2) * 0.44,
+            ],
+            rotation,
+            radius,
+          );
+
+          const signalSize = small ? 0.9 : Math.max(1.4, this.width * 0.0065);
+          const trailCount = small ? 2 : 5;
+          for (let index = trailCount; index >= 1; index -= 1) {
+            const tt = t1 - index * 0.055;
+            const p = this.projectPoint(
+              [
+                Math.cos(tt) * 0.47,
+                Math.sin(tt * 1.17) * 0.18,
+                Math.sin(tt) * 0.38,
+              ],
+              rotation,
+              radius,
+            );
+            ctx.fillStyle = rgba(
+              palette.accent,
+              0.04 + ((trailCount - index) / trailCount) * 0.15,
+            );
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, signalSize * 0.62, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          this.drawSignal(signalA, signalSize, 0.86);
+          this.drawSignal(signalB, signalSize * 0.74, 0.64);
+
+          const pulse = 0.5 + Math.sin(this.time * 1.2) * 0.5;
+          const center = this.projectPoint([0, 0, 0], rotation, radius);
+          const ringRadius = radius * (0.16 + pulse * 0.08);
+          ctx.strokeStyle = rgba(palette.accent, 0.09 + pulse * 0.12);
+          ctx.lineWidth = small ? 0.6 : 1;
+          ctx.beginPath();
+          ctx.arc(center.x, center.y, ringRadius, 0, Math.PI * 2);
+          ctx.stroke();
+
+          if (!small) {
+            const nearest = base.reduce((best, point, index) => {
+              const distance = Math.hypot(
+                point.x - signalA.x,
+                point.y - signalA.y,
+              );
+              return distance < best.distance
+                ? { index, point, distance }
+                : best;
+            }, { index: -1, point: null, distance: Infinity });
+            if (nearest.point && nearest.distance < radius * 0.72) {
+              ctx.strokeStyle = rgba(palette.accent, 0.3);
+              ctx.lineWidth = 0.8;
+              ctx.setLineDash([2, 5]);
+              ctx.beginPath();
+              ctx.moveTo(signalA.x, signalA.y);
+              ctx.lineTo(nearest.point.x, nearest.point.y);
+              ctx.stroke();
+              ctx.setLineDash([]);
+            }
+          }
+        }
+
+        drawSearching(radius) {
+          const ctx = this.ctx;
+          const palette = PALETTES[this.theme];
+          const small = this.width < 32;
+          const scan = Math.sin(this.time * 0.72);
+          const x = this.width / 2 + scan * radius * 0.82;
+          const height =
+            radius *
+            Math.sqrt(Math.max(0.18, 1 - Math.pow(scan * 0.82, 2))) *
+            1.05;
+
+          const gradient = ctx.createLinearGradient(x, 0, x, this.height);
+          gradient.addColorStop(0, rgba(palette.accent, 0));
+          gradient.addColorStop(0.5, rgba(palette.accent, small ? 0.4 : 0.5));
+          gradient.addColorStop(1, rgba(palette.accent, 0));
+          ctx.strokeStyle = gradient;
+          ctx.lineWidth = small ? 0.7 : Math.max(0.8, this.width * 0.0022);
+          ctx.beginPath();
+          ctx.moveTo(x, this.height / 2 - height);
+          ctx.lineTo(x, this.height / 2 + height);
+          ctx.stroke();
+
+          for (const [index, point] of this.projected.entries()) {
+            const distance = Math.abs(point.x - x);
+            const near = 1 - clamp(distance / (radius * 0.22));
+            if (near > 0) {
+              const nodeSize = small ? 1.15 : Math.max(1.2, this.width * 0.008);
+              this.drawSignal(point, nodeSize * (0.7 + near * 0.5), near * 0.7);
+            }
+            if (!small && near > 0.65) {
+              const pulse = (this.time * 0.9 + index * 0.17) % 1;
+              ctx.strokeStyle = rgba(
+                palette.accent,
+                (1 - pulse) * near * 0.22,
+              );
+              ctx.lineWidth = 0.7;
+              ctx.beginPath();
+              ctx.arc(
+                point.x,
+                point.y,
+                radius * (0.09 + pulse * 0.2),
+                0,
+                Math.PI * 2,
+              );
+              ctx.stroke();
+            }
+          }
+
+          if (!small) {
+            ctx.setLineDash([2, 6]);
+            ctx.strokeStyle = rgba(palette.accent, 0.16);
+            ctx.lineWidth = 0.65;
+            ctx.beginPath();
+            ctx.moveTo(this.width / 2 - radius, this.height / 2);
+            ctx.lineTo(this.width / 2 + radius, this.height / 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+        }
+
+        drawSolving(radius) {
+          const ctx = this.ctx;
+          const palette = PALETTES[this.theme];
+          const small = this.width < 32;
+          const phase = 0.5 + 0.5 * Math.sin(this.time * 2.1);
+          const groupAlphaA = 0.14 + phase * 0.54;
+          const groupAlphaB = 0.14 + (1 - phase) * 0.54;
+          const width = small ? 0.75 : Math.max(0.9, this.width * 0.0025);
+
+          for (const [edgeIndex, [a, b]] of SOLVE_GROUP_A.entries()) {
+            const pulse =
+              0.72 + 0.28 * Math.sin(this.time * 3.2 - edgeIndex * 0.55);
+            this.drawAccentEdge(a, b, groupAlphaA * pulse, width);
+          }
+          for (const [edgeIndex, [a, b]] of SOLVE_GROUP_B.entries()) {
+            const pulse =
+              0.72 + 0.28 * Math.sin(this.time * 3.2 - edgeIndex * 0.55 + 1.2);
+            this.drawAccentEdge(a, b, groupAlphaB * pulse, width);
+          }
+
+          const activeGroup = phase > 0.5 ? SOLVE_GROUP_A : SOLVE_GROUP_B;
+          const activeAlpha = phase > 0.5 ? groupAlphaA : groupAlphaB;
+          for (const [a, b] of activeGroup) {
+            const start = this.projected[a];
+            const end = this.projected[b];
+            const progress = (this.time * 0.48 + a * 0.11) % 1;
+            const x = lerp(start.x, end.x, progress);
+            const y = lerp(start.y, end.y, progress);
+            ctx.fillStyle = rgba(palette.accentStrong, activeAlpha);
+            ctx.beginPath();
+            ctx.arc(x, y, small ? 0.75 : Math.max(1, this.width * 0.0055), 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          for (const index of [0, 1, 2, 3, 4, 5]) {
+            const nearBias = Math.sin(this.time * 2.1 + index) * 0.5 + 0.5;
+            if (nearBias > 0.7) {
+              this.drawSignal(
+                this.projected[index],
+                small ? 0.65 : Math.max(0.8, this.width * 0.0038),
+                nearBias * 0.42,
+              );
+            }
+          }
+        }
+
+        pointOnPath(path, progress) {
+          const segmentCount = path.length - 1;
+          const raw = ((progress % 1) + 1) % 1;
+          const scaled = raw * segmentCount;
+          const segment = Math.min(segmentCount - 1, Math.floor(scaled));
+          const local = scaled - segment;
+          const a = this.projected[path[segment]];
+          const b = this.projected[path[segment + 1]];
+          return {
+            x: lerp(a.x, b.x, local),
+            y: lerp(a.y, b.y, local),
+            z: lerp(a.z, b.z, local),
+          };
+        }
+
+        drawWorking(radius) {
+          const ctx = this.ctx;
+          const palette = PALETTES[this.theme];
+          const small = this.width < 32;
+          const paths = small ? [WORKING_PATHS[0]] : WORKING_PATHS;
+
+          paths.forEach((path, pathIndex) => {
+            for (let packet = 0; packet < (small ? 2 : 3); packet += 1) {
+              const progress =
+                this.time * (pathIndex === 0 ? 0.27 : -0.22) +
+                packet / (small ? 2 : 3) +
+                pathIndex * 0.19;
+              const point = this.pointOnPath(path, progress);
+              const previous = this.pointOnPath(path, progress - 0.025);
+              const farther = this.pointOnPath(path, progress - 0.05);
+              ctx.strokeStyle = rgba(palette.accent, 0.26);
+              ctx.lineWidth = small ? 0.75 : Math.max(0.9, this.width * 0.0022);
+              ctx.beginPath();
+              ctx.moveTo(farther.x, farther.y);
+              ctx.lineTo(previous.x, previous.y);
+              ctx.lineTo(point.x, point.y);
+              ctx.stroke();
+              this.drawSignal(
+                point,
+                small ? 0.85 : Math.max(1.1, this.width * 0.0055),
+                0.9,
+              );
+            }
+          });
+
+          if (!small) {
+            const pulse = 0.5 + Math.sin(this.time * 1.8) * 0.5;
+            ctx.strokeStyle = rgba(palette.accent, 0.06 + pulse * 0.06);
+            ctx.lineWidth = 0.7;
+            ctx.beginPath();
+            ctx.arc(
+              this.width / 2,
+              this.height / 2,
+              radius * (0.58 + pulse * 0.06),
+              0,
+              Math.PI * 2,
+            );
+            ctx.stroke();
+          }
+        }
+
+        drawConnecting(radius) {
+          const ctx = this.ctx;
+          const palette = PALETTES[this.theme];
+          const small = this.width < 32;
+          const cycle = (this.time * 0.3) % 1;
+          const detach = cycle > 0.88 ? (cycle - 0.88) / 0.12 : 0;
+
+          for (let index = 0; index < this.projected.length; index += 1) {
+            const target = this.projected[index];
+            const delay = index * 0.025;
+            const arrive = easeOutCubic(
+              clamp((cycle - 0.08 - delay) / 0.42),
+            );
+            const startX =
+              this.width / 2 +
+              (target.x - this.width / 2) * (1.65 + (index % 2) * 0.16);
+            const startY =
+              this.height / 2 +
+              (target.y - this.height / 2) * (1.65 + (index % 2) * 0.16);
+            const x = lerp(startX, target.x, arrive);
+            const y = lerp(startY, target.y, arrive);
+            const alpha = 1 - detach;
+
+            ctx.strokeStyle = rgba(palette.accent, (1 - arrive) * 0.28 * alpha);
+            ctx.lineWidth = small ? 0.6 : 0.8;
+            ctx.beginPath();
+            ctx.moveTo(startX, startY);
+            ctx.lineTo(x, y);
+            ctx.stroke();
+            if (arrive > 0) {
+              this.drawSignal(
+                { x, y },
+                small ? 0.75 : Math.max(0.9, this.width * 0.0044),
+                (0.24 + arrive * 0.66) * alpha,
+              );
+            }
+          }
+
+          const connectionAlpha = smoothstep((cycle - 0.52) / 0.26) * (1 - detach);
+          if (connectionAlpha > 0) {
+            const connections = [
+              [0, 4],
+              [4, 3],
+              [3, 1],
+              [1, 5],
+              [5, 2],
+              [2, 0],
+            ];
+            for (const [edgeIndex, [a, b]] of connections.entries()) {
+              const local = smoothstep(
+                (connectionAlpha - edgeIndex * 0.025) / 0.8,
+              );
+              const start = this.projected[a];
+              const end = this.projected[b];
+              ctx.strokeStyle = rgba(palette.accent, 0.34 * local);
+              ctx.lineWidth = small ? 0.65 : Math.max(0.8, this.width * 0.002);
+              ctx.beginPath();
+              ctx.moveTo(start.x, start.y);
+              ctx.lineTo(lerp(start.x, end.x, local), lerp(start.y, end.y, local));
+              ctx.stroke();
+            }
+          }
+        }
+
+        drawListening(radius) {
+          const ctx = this.ctx;
+          const palette = PALETTES[this.theme];
+          const small = this.width < 32;
+          const latitudes = small ? [0.08] : [-0.54, -0.18, 0.18, 0.54];
+
+          latitudes.forEach((latitude, index) => {
+            const wave = 0.5 + 0.5 * Math.sin(this.time * 2.15 - index * 0.62);
+            const width =
+              radius *
+              Math.sqrt(Math.max(0.08, 1 - latitude * latitude)) *
+              (0.84 + wave * 0.11);
+            const y = this.height / 2 + latitude * radius;
+            const height = Math.max(radius * 0.045, width * 0.12);
+            ctx.strokeStyle = rgba(palette.accent, 0.08 + wave * 0.3);
+            ctx.lineWidth = small ? 0.75 : Math.max(0.85, this.width * 0.0022);
+            ctx.beginPath();
+            ctx.ellipse(
+              this.width / 2,
+              y,
+              width,
+              height,
+              0,
+              0,
+              Math.PI * 2,
+            );
+            ctx.stroke();
+          });
+
+          const pulse = 0.5 + 0.5 * Math.sin(this.time * 2.15);
+          const center = {
+            x: this.width / 2,
+            y: this.height / 2,
+          };
+          const inner = ctx.createRadialGradient(
+            center.x,
+            center.y,
+            0,
+            center.x,
+            center.y,
+            radius * 0.42,
+          );
+          inner.addColorStop(0, rgba(palette.accent, 0.16 + pulse * 0.12));
+          inner.addColorStop(1, rgba(palette.accent, 0));
+          ctx.fillStyle = inner;
+          ctx.beginPath();
+          ctx.arc(center.x, center.y, radius * 0.42, 0, Math.PI * 2);
+          ctx.fill();
+          this.drawSignal(
+            center,
+            small ? 0.75 : Math.max(0.9, this.width * 0.0048),
+            0.58 + pulse * 0.25,
+          );
+        }
+
+        drawResponding(radius) {
+          const ctx = this.ctx;
+          const palette = PALETTES[this.theme];
+          const small = this.width < 32;
+          const top = this.projected[3];
+          const bottom = this.projected[2];
+          const swing = Math.sin(this.time * 0.72) * radius * 0.2;
+          const path = [];
+          const samples = small ? 18 : 42;
+          for (let index = 0; index <= samples; index += 1) {
+            const t = index / samples;
+            const x =
+              lerp(top.x, bottom.x, t) +
+              Math.sin(t * Math.PI) * swing +
+              Math.sin(t * Math.PI * 2 + this.time * 0.9) * radius * 0.045;
+            const y = lerp(top.y, bottom.y, t);
+            path.push({ x, y });
+          }
+
+          ctx.strokeStyle = rgba(palette.ink, small ? 0.11 : 0.075);
+          ctx.lineWidth = small ? 0.55 : 0.75;
+          ctx.setLineDash([2, 5]);
+          ctx.beginPath();
+          path.forEach((point, index) => {
+            if (index === 0) ctx.moveTo(point.x, point.y);
+            else ctx.lineTo(point.x, point.y);
+          });
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          const progress = (this.time * 0.32) % 1;
+          const activeCount = Math.max(1, Math.floor(progress * path.length));
+          ctx.strokeStyle = rgba(palette.accent, small ? 0.48 : 0.4);
+          ctx.lineWidth = small ? 0.75 : Math.max(0.9, this.width * 0.0023);
+          ctx.beginPath();
+          for (let index = 0; index <= activeCount; index += 1) {
+            const point = path[Math.min(index, path.length - 1)];
+            if (index === 0) ctx.moveTo(point.x, point.y);
+            else ctx.lineTo(point.x, point.y);
+          }
+          ctx.stroke();
+
+          for (let index = 0; index < (small ? 2 : 5); index += 1) {
+            const itemIndex = clamp(
+              activeCount - index * (small ? 1 : 2),
+              0,
+              path.length - 1,
+            );
+            const point = path[Math.round(itemIndex)];
+            ctx.fillStyle = rgba(
+              palette.accent,
+              (1 - index / (small ? 2 : 5)) * 0.24,
+            );
+            ctx.beginPath();
+            ctx.arc(point.x, point.y, small ? 0.7 : 1.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          this.drawSignal(
+            path[Math.min(activeCount, path.length - 1)],
+            small ? 0.9 : Math.max(1.2, this.width * 0.006),
+            0.92,
+          );
+        }
+      }
+
+      const orbs = [];
+      const heroCanvas = document.querySelector("#heroCanvas");
+      const stateGrid = document.querySelector("#stateGrid");
+      const heroCopy = document.querySelector("#heroCopy");
+      const heroIndex = document.querySelector("#heroIndex");
+      const heroTitle = document.querySelector("#heroTitle");
+      const heroTitleEn = document.querySelector("#heroTitleEn");
+      const heroDescription = document.querySelector("#heroDescription");
+      const speedInput = document.querySelector("#speed");
+      const speedValue = document.querySelector("#speedValue");
+      const pauseButton = document.querySelector("#pause");
+      const themeButtons = [...document.querySelectorAll("[data-theme-value]")];
+      const prefersReducedMotion = window.matchMedia(
+        "(prefers-reduced-motion: reduce)",
+      );
+
+      let activeState = "thinking";
+      let globalSpeed = 1;
+      let paused = false;
+      let lastFrame = performance.now();
+      const heroOrb = new ThinkingOrb(heroCanvas, activeState);
+      orbs.push(heroOrb);
+
+      function createCard(stateKey) {
+        const data = STATE_DATA[stateKey];
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "state-card";
+        button.dataset.state = stateKey;
+        button.setAttribute("aria-pressed", String(stateKey === activeState));
+        button.innerHTML = `
+          <span class="card-orb"><canvas aria-hidden="true"></canvas></span>
+          <span class="card-number">STATE ${data.index}</span>
+          <span class="card-title">${data.title}<span>${data.titleEn}</span></span>
+          <span class="card-description">${data.cardDescription}</span>
+          <span class="inline-preview">
+            <canvas aria-hidden="true"></canvas>
+            <span>${data.phrase}…</span>
+          </span>
+        `;
+        stateGrid.appendChild(button);
+        const [mainCanvas, miniCanvas] = button.querySelectorAll("canvas");
+        const mainOrb = new ThinkingOrb(mainCanvas, stateKey);
+        const miniOrb = new ThinkingOrb(miniCanvas, stateKey);
+        orbs.push(mainOrb, miniOrb);
+        button.addEventListener("click", () => selectState(stateKey));
+      }
+
+      STATE_ORDER.forEach(createCard);
+
+      function selectState(nextState) {
+        if (!STATE_DATA[nextState] || nextState === activeState) return;
+        activeState = nextState;
+        const data = STATE_DATA[nextState];
+        heroOrb.setState(nextState);
+        heroIndex.textContent = `STATE ${data.index} / 07`;
+        heroTitle.firstChild.textContent = `${data.title} `;
+        heroTitleEn.textContent = data.titleEn;
+        heroDescription.textContent = data.description;
+        heroCopy.classList.remove("is-switching");
+        void heroCopy.offsetWidth;
+        heroCopy.classList.add("is-switching");
+        document.querySelectorAll(".state-card").forEach((card) => {
+          card.setAttribute(
+            "aria-pressed",
+            String(card.dataset.state === nextState),
+          );
+        });
+      }
+
+      function setTheme(theme) {
+        document.documentElement.dataset.theme = theme;
+        themeButtons.forEach((button) => {
+          button.setAttribute(
+            "aria-pressed",
+            String(button.dataset.themeValue === theme),
+          );
+        });
+        orbs.forEach((orb) => orb.setTheme(theme));
+      }
+
+      themeButtons.forEach((button) => {
+        button.addEventListener("click", () =>
+          setTheme(button.dataset.themeValue),
+        );
+      });
+
+      speedInput.addEventListener("input", () => {
+        globalSpeed = Number(speedInput.value);
+        speedValue.textContent = `${globalSpeed.toFixed(1)}×`;
+        orbs.forEach((orb) => orb.setSpeed(globalSpeed));
+      });
+
+      pauseButton.addEventListener("click", () => {
+        paused = !paused;
+        pauseButton.dataset.paused = String(paused);
+        pauseButton.setAttribute("aria-pressed", String(paused));
+        pauseButton.querySelector("span:last-child").textContent = paused
+          ? "继续"
+          : "暂停";
+        orbs.forEach((orb) => orb.setPaused(paused));
+      });
+
+      function frame(now) {
+        const delta = Math.min((now - lastFrame) / 1000, 0.05);
+        lastFrame = now;
+        const motionScale = prefersReducedMotion.matches ? 0 : 1;
+        orbs.forEach((orb) => {
+          if (!orb.paused) {
+            orb.time += delta * orb.speed * motionScale;
+          }
+          orb.render(now);
+        });
+        requestAnimationFrame(frame);
+      }
+
+      setTheme("dark");
+      requestAnimationFrame(frame);
+    </script>
+  </body>
+</html>
