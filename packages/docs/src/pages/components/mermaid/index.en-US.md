@@ -100,3 +100,13 @@ The `header` slot takes precedence over the `header` prop. Passing `header={null
 <ComponentTokenTable component="Mermaid"></ComponentTokenTable>
 
 See [Customize Theme](https://www.antdv-next.com/docs/vue/customize-theme) to learn how to use Design Token.
+
+## Browser Support
+
+Mermaid's browser requirements come from [mermaid](https://github.com/mermaid-js/mermaid) itself. mermaid 11 uses class static blocks, `structuredClone`, and `Object.hasOwn`, so it requires:
+
+| Edge  | Firefox | Chrome | Safari / iOS | Opera |
+| ----- | ------- | ------ | ------------ | ----- |
+| >= 98 | >= 94   | >= 98  | >= 16.4      | >= 84 |
+
+To support older browsers, transpile `mermaid` (and `@mermaid-js/parser`) in your build, because class static blocks are syntax and cannot be polyfilled, and add polyfills for `structuredClone`, `Object.hasOwn`, and `Array.prototype.at` (e.g. `core-js`). Apps that import `@antdv-next/x` through the ESM entry without rendering `Mermaid` (or tree-shake `Mermaid` away) do not load `mermaid` at runtime (`Mermaid` lazy-loads `mermaid/dist/mermaid.core.mjs` on demand), so they are not affected.
