@@ -81,7 +81,7 @@ jobs:
       # Third-party actions that receive deploy credentials are pinned to a
       # commit SHA — a mutable tag would let an upstream compromise read them.
       - name: Deploy to 1Panel
-        uses: aibayanyu20/deploy-1panel@a20d629424be48b6e7a209bbf1a43070d8edbd8c # v1.0.0
+        uses: aibayanyu20/deploy-1panel@0da3f0b0eca7d7a9404084a76d0ea6e832309e18 # v1.1.0
         with:
           base-url: ${{ secrets.ONEPANEL_BASE_URL }}
           api-key: ${{ secrets.ONEPANEL_API_KEY }}
