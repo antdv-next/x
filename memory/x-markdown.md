@@ -608,6 +608,25 @@ review that reports them is reporting upstream's behaviour.
   in prose" (prose after the label renders; `[label]` / `![alt]` still pending;
   handover to the placeholder once `(` arrives).
 
+### 2026-12-19: upstream caught up on typewriter fence & backtick-run rules (`ant-design/x#2107`, `#2108`)
+
+- **Supersedes §3 table rows #2, #3, and #4** (the original rows are kept above
+  for history): upstream `ant-design/x#2107` (0–3 space indented fences and
+  whitespace-only closing fences) and `#2108` (multi-backtick inline-code run
+  matching across chunks) have now caught up to the downstream fixes that
+  shipped in `#226`. Only rows #1 (`PRESET` `splitBy: "sentence"`), #5
+  (`safeWindowStart` / `streamSafeEnd`), and #6–#8 (Vue API mapping and
+  `Parser.lex` wiring) remain active divergences in §3.
+- **Synced gap:** `#2107` also fixed leading spaces (0–3 spaces at line start)
+  outside a fenced block so they still produce sentence boundaries when `' '` is
+  configured in `delimiters`. Downstream ported that boundary push while keeping
+  our existing `lineIndent` / `lineTailBlank` / `settleBacktickRun`
+  implementation intact.
+- **Covering test:** `composables/__tests__/useTypewriter.test.ts` (leading
+  space delimiter, resuming space delimiters after an indented closing fence,
+  split indented fences across chunks, over-indented / info-string non-closing
+  lines, and `#2108`'s split-chunk backtick-run cases).
+
 ## 4. Link and paragraph renderer output
 
 **Files:** `packages/x-markdown/src/XMarkdown/core/Parser.ts`
