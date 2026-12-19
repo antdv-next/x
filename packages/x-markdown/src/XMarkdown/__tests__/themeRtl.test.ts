@@ -36,4 +36,13 @@ describe("x-markdown themes in RTL", () => {
       expect(arrow).not.toMatch(/margin-left/);
     },
   );
+
+  it.each([
+    ["themes/index.css", path.join(themesDir, "index.css")],
+    ["XMarkdown/index.css", path.resolve(__dirname, "../index.css")],
+  ])("%s aligns pre table cells logically", (_, filePath) => {
+    const css = fs.readFileSync(filePath, "utf8");
+    expect(css).toContain("text-align: start;");
+    expect(css).not.toMatch(/text-align:\s*(?:left|right)/);
+  });
 });

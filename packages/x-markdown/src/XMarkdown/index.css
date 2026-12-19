@@ -87,7 +87,7 @@ xmd-tail {
 .x-markdown:not(.x-md-disable-all):not(.x-md-disable-th) pre th {
   padding: var(--pre-th-td-padding);
   border: none;
-  text-align: left;
+  text-align: start;
 }
 
 .x-markdown:not(.x-md-disable-all):not(.x-md-disable-p) p {
