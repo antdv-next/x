@@ -118,6 +118,7 @@ import "@antdv-next/x-markdown/themes/light.css";
 | openLinksInNewTab        | Add `target="_blank"` to all links                  | `boolean`                                 | `true`          |
 | protectCustomTagNewlines | Preserve newlines inside custom tags                | `boolean`                                 | `true`          |
 | escapeRawHtml            | Escape raw HTML as plain text                       | `boolean`                                 | `false`         |
+| cjkFriendly              | Enable CJK-friendly bold, italic, and strikethrough | `boolean`                                 | `true`          |
 | debug                    | Enable debug mode                                   | `boolean`                                 | `false`         |
 
 ### Passing extra props to custom components

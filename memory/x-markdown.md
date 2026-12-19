@@ -982,8 +982,21 @@ escaping with the standard-entity baseline).
   bare-URL autolink boundary rules. `Parser.setOptions()` rebuilds
   `markdownInstance` whenever `cjkFriendly` changes, and `index.vue` watches
   `props.cjkFriendly` so reactive prop toggles take effect immediately.
+- **Deliberate divergence from upstream `#2102` (no built-in `base` probe):**
+  upstream probes both `marked-cjk-friendly` and marked's built-in tokenizer on
+  every emphasis marker to skip the extension when both return the same
+  `type`/`raw`. On long CJK paragraphs (`这是**加粗：**后文，` repeated N times)
+  marked's built-in tokenizer cannot close at the near delimiter and rescans the
+  rest of the paragraph for every marker, making parsing O(N²) (over 1 s at
+  N = 800, paid on every streaming chunk). Because `marked-cjk-friendly` returns
+  the exact same token shape when both agree and `touchesCjk` already gates
+  non-CJK input back to marked (while `pedantic` short-circuits via marked's
+  `emStrongLDelim`/`delLDelim` rules), we omit the `base` probe and keep
+  parsing linear (~20 ms at N = 800). Do not re-add the `base` probe on a future
+  sync.
 - **Covering tests:** `cjkFriendly.test.ts` (CJK flanking, links/autolinks,
   3000-case non-CJK fuzz parity, astral Han / variation selectors, deep nesting
-  complexity, `pedantic` parity, reactive toggle, user tokenizer precedence,
-  LaTeX coexistence, error fallback, streaming monotonicity, and incremental
-  sections) and `compat.test.ts` (exact pin + dependency floor scan).
+  complexity, long CJK paragraph linearity, `pedantic` parity, reactive toggle,
+  user tokenizer precedence, LaTeX coexistence, error fallback, streaming
+  monotonicity, and incremental sections) and `compat.test.ts` (exact pin +
+  dependency floor scan).
