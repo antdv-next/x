@@ -2,20 +2,21 @@
 
 ## XMarkdownProps
 
-| 属性                     | 说明                                                                                             | 类型                                      | 默认值          |
-| ------------------------ | ------------------------------------------------------------------------------------------------ | ----------------------------------------- | --------------- |
-| content                  | 需要渲染的 Markdown 内容。没有 `children` 属性，请使用 `content`                                 | `string`                                  | `''`            |
-| components               | 将 HTML 节点映射为自定义 Vue 组件                                                                | `Record<string, Component>`               | `{}`            |
-| componentsProps          | 按标签名向 `components` 中的组件传递固定额外 props，保持组件引用稳定，避免内联闭包导致的重复挂载 | `Record<string, Record<string, unknown>>` | -               |
-| streaming                | 流式渲染行为。传布尔值开启预设（`true` 表示仍在流式输出，`false` 表示已结束）；传对象则逐项配置  | `boolean \| StreamingOption`              | -               |
-| config                   | Marked 解析配置，最后应用，可能覆盖内置 renderer                                                 | `MarkedConfig`                            | `{ gfm: true }` |
-| className                | 根容器的额外 CSS 类名                                                                            | `string`                                  | -               |
-| style                    | 根容器的内联样式                                                                                 | `Record<string, string>`                  | -               |
-| paragraphTag             | 段落使用的 HTML 标签（避免自定义组件含块级元素时的校验问题）                                     | `string`                                  | `'p'`           |
-| openLinksInNewTab        | 是否为所有链接添加 `target="_blank"` 并在新标签页打开                                            | `boolean`                                 | `true`          |
-| protectCustomTagNewlines | 是否保留自定义标签内部的换行                                                                     | `boolean`                                 | `true`          |
-| escapeRawHtml            | 是否将 Markdown 中的原始 HTML 转义为纯文本展示（不解析为真实 HTML）                              | `boolean`                                 | `false`         |
-| debug                    | 是否开启仅开发环境使用的性能浮层                                                                 | `boolean`                                 | `false`         |
+| 属性                     | 说明                                                                                                                                         | 类型                                      | 默认值          |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- | --------------- |
+| content                  | 需要渲染的 Markdown 内容。没有 `children` 属性，请使用 `content`                                                                             | `string`                                  | `''`            |
+| components               | 将 HTML 节点映射为自定义 Vue 组件                                                                                                            | `Record<string, Component>`               | `{}`            |
+| componentsProps          | 按标签名向 `components` 中的组件传递固定额外 props，保持组件引用稳定，避免内联闭包导致的重复挂载                                             | `Record<string, Record<string, unknown>>` | -               |
+| streaming                | 流式渲染行为。传布尔值开启预设（`true` 表示仍在流式输出，`false` 表示已结束）；传对象则逐项配置                                              | `boolean \| StreamingOption`              | -               |
+| config                   | Marked 解析配置，最后应用，可能覆盖内置 renderer                                                                                             | `MarkedConfig`                            | `{ gfm: true }` |
+| className                | 根容器的额外 CSS 类名                                                                                                                        | `string`                                  | -               |
+| style                    | 根容器的内联样式                                                                                                                             | `Record<string, string>`                  | -               |
+| paragraphTag             | 段落使用的 HTML 标签（避免自定义组件含块级元素时的校验问题）                                                                                 | `string`                                  | `'p'`           |
+| openLinksInNewTab        | 是否为所有链接添加 `target="_blank"` 并在新标签页打开                                                                                        | `boolean`                                 | `true`          |
+| protectCustomTagNewlines | 是否保留自定义标签内部的换行                                                                                                                 | `boolean`                                 | `true`          |
+| escapeRawHtml            | 是否将 Markdown 中的原始 HTML 转义为纯文本展示（不解析为真实 HTML）                                                                          | `boolean`                                 | `false`         |
+| cjkFriendly              | 让加粗、斜体、删除线在中日韩文字旁正常生效（如 `**重点：**请注意`），纯英文内容解析不变；设为 `false` 关闭该扩展，使用 marked 默认的强调规则 | `boolean`                                 | `true`          |
+| debug                    | 是否开启仅开发环境使用的性能浮层                                                                                                             | `boolean`                                 | `false`         |
 
 > 当前版本没有 `dompurifyConfig`、`rootClassName`、`prefixCls`、`children` 属性。原始 HTML 内部由 DOMPurify 净化；如果需要保留为文本展示，请使用 `escapeRawHtml`。
 

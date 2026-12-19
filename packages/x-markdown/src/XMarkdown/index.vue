@@ -31,6 +31,7 @@ const props = withDefaults(defineProps<XMarkdownProps>(), {
   debug: false,
   protectCustomTagNewlines: true,
   escapeRawHtml: false,
+  cjkFriendly: true,
   openLinksInNewTab: true,
   paragraphTag: "p",
 });
@@ -58,6 +59,7 @@ const parser = shallowRef(
     paragraphTag: props.paragraphTag,
     protectCustomTags: props.protectCustomTagNewlines,
     escapeRawHtml: props.escapeRawHtml,
+    cjkFriendly: props.cjkFriendly,
     config: props.config,
     components: props.components,
   }),
@@ -182,6 +184,7 @@ watch(
     props.paragraphTag,
     props.protectCustomTagNewlines,
     props.escapeRawHtml,
+    props.cjkFriendly,
   ],
   () => {
     parser.value.setOptions({
@@ -189,6 +192,7 @@ watch(
       paragraphTag: props.paragraphTag,
       protectCustomTags: props.protectCustomTagNewlines,
       escapeRawHtml: props.escapeRawHtml,
+      cjkFriendly: props.cjkFriendly,
     });
     bumpOptionsVersion();
   },

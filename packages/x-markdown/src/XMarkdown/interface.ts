@@ -299,6 +299,12 @@ export interface XMarkdownProps {
   debug?: boolean;
   protectCustomTagNewlines?: boolean;
   escapeRawHtml?: boolean;
+  /**
+   * @description 是否让强调、加粗、删除线在中日韩文字旁正常生效。CommonMark 下 `**重点：**请注意` 这类以标点结尾且紧跟中文的写法不会加粗，开启后按标点处理中日韩字符；纯英文内容的解析不变
+   * @description Whether emphasis, strong and strikethrough work next to CJK text. Under CommonMark, `**重点：**请注意` (punctuation before the closing `**`, CJK right after it) is not bold; when enabled, CJK characters count as punctuation for that check. ASCII-only content is parsed exactly as before
+   * @default true
+   */
+  cjkFriendly?: boolean;
   className?: string;
   style?: Record<string, string>;
   openLinksInNewTab?: boolean;
@@ -308,6 +314,7 @@ export interface XMarkdownProps {
 export interface MarkedConfig {
   breaks?: boolean;
   gfm?: boolean;
+  pedantic?: boolean;
   extensions?: TokenizerAndRendererExtension[] | null;
   // 用户自定义 tokenizer（如 `url`）优先于 CJK 截断覆写；marked 的 `use()` 在
   // 返回 `false` 时回退到我们挂载的实现。
@@ -345,6 +352,7 @@ export interface ParserOptions {
   injectTail?: boolean;
   protectCustomTags?: boolean;
   escapeRawHtml?: boolean;
+  cjkFriendly?: boolean;
   config?: MarkedConfig;
   components?: Record<string, Component>;
   streamStatus?: "loading" | "done";
