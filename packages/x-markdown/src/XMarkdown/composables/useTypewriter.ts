@@ -316,10 +316,10 @@ const scanBoundaries = (
       // CommonMark allows an opening or closing fence to be indented by up
       // to three spaces; four makes the line indented code instead. Same
       // rule as feedFenceState in useStreaming so both scanners agree on
-      // what counts as a fence. (Ahead of upstream ant-design/x#2061, whose
-      // scanner only recognises column-0 fences.)
+      // what counts as a fence.
       if (char === " " && scan.lineFenceLen === 0 && scan.lineIndent < 3) {
         scan.lineIndent += 1;
+        if (!scan.inFence && delimiters.has(char)) scan.boundaries.push(i + 1);
         continue;
       }
       if (

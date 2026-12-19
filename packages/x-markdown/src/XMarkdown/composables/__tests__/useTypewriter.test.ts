@@ -442,6 +442,113 @@ describe("useTypewriter", () => {
       expect(outputs).toContain("Run ``a.b`` now.");
       tw.scope.stop();
     });
+
+    it("keeps leading spaces as configured delimiters outside fenced code", async () => {
+      const config: TypewriterConfig = {
+        unit: "sentence",
+        delimiters: [" "],
+        maxCps: 40,
+      };
+      const tw = setup({ input: "", typewriter: config, active: true });
+      tw.input.value = " a b";
+      await nextTick();
+      expect(drain(() => tw.current)).toEqual(["", " ", " a ", " a b"]);
+      tw.scope.stop();
+    });
+
+    it("ignores space delimiters in code and resumes them after an indented closing fence", async () => {
+      const config: TypewriterConfig = {
+        unit: "sentence",
+        delimiters: [" "],
+        maxCps: 40,
+      };
+      const tw = setup({ input: "", typewriter: config, active: true });
+      const code = "~~~\n   a b\n  ~~~\n";
+      const input = `${code} c`;
+      tw.input.value = input;
+      await nextTick();
+      expect(drain(() => tw.current)).toEqual([
+        "",
+        "~~~\n",
+        "~~~\n   a b\n",
+        code,
+        `${code} `,
+        input,
+      ]);
+      tw.scope.stop();
+    });
+
+    it.each([
+      ["  ```js", "```"],
+      ["~~~ts", "   ~~~"],
+      [" ```", "  ````"],
+    ])(
+      "respects fence indentation across chunks (%s to %s)",
+      async (open, close) => {
+        const config: TypewriterConfig = {
+          unit: "sentence",
+          delimiters: ["."],
+          maxCps: 40,
+        };
+        const tw = setup({ input: "", typewriter: config, active: true });
+        const code = `${open}\nuser.name\n${close}\n`;
+        const text = `${code}Done. Next`;
+        // Split both fence runs across updates to exercise the incremental scanner.
+        for (const chunk of [open.slice(0, -2), code.slice(0, -3), text]) {
+          tw.input.value = chunk;
+          await nextTick();
+          frame();
+        }
+        const outputs = drain(() => tw.current);
+        expect(outputs).not.toContain(`${open}\nuser.`);
+        expect(outputs).toContain(`${code}Done.`);
+        expect(outputs[outputs.length - 1]).toBe(text);
+        tw.scope.stop();
+      },
+    );
+
+    it("does not close a fence on an over-indented run or a run followed by text", async () => {
+      const config: TypewriterConfig = {
+        unit: "sentence",
+        delimiters: ["."],
+        maxCps: 40,
+      };
+      const tw = setup({ input: "", typewriter: config, active: true });
+      const code = "~~~\n    ~~~\na.b\n~~~ example\nc.d\n  ~~~  \n";
+      tw.input.value = `${code}Done. Next`;
+      await nextTick();
+      const outputs = drain(() => tw.current);
+      expect(
+        outputs.some(output => output.endsWith("a.") || output.endsWith("c.")),
+      ).toBe(false);
+      expect(outputs).toContain(`${code}Done.`);
+      tw.scope.stop();
+    });
+
+    it.each(["``a.b``", "Use ``a`b.c``", "Run `a``b.c`", "Try ```a.b```"])(
+      "only closes inline code on a matching backtick run across chunks: %s",
+      async code => {
+        const config: TypewriterConfig = {
+          unit: "sentence",
+          delimiters: ["."],
+          maxCps: 40,
+        };
+        const tw = setup({ input: "", typewriter: config, active: true });
+        const text = `${code}. Next`;
+        // Split both the opening and closing runs between animation frames.
+        for (const chunk of [
+          code.slice(0, code.indexOf("`") + 1),
+          code.slice(0, -1),
+          text,
+        ]) {
+          tw.input.value = chunk;
+          await nextTick();
+          frame();
+        }
+        expect(drain(() => tw.current)).toEqual(["", `${code}.`, text]);
+        tw.scope.stop();
+      },
+    );
   });
 
   it("falls back to character reveal after maxSentenceChars without a delimiter", async () => {
