@@ -101,3 +101,13 @@ type ItemType = {
 <ComponentTokenTable component="Mermaid"></ComponentTokenTable>
 
 查看 [定制主题](https://www.antdv-next.com/docs/vue/customize-theme-cn) 了解如何使用主题变量。
+
+## 兼容环境
+
+Mermaid 组件的浏览器要求取决于 [mermaid](https://github.com/mermaid-js/mermaid) 本身。mermaid 11 用到了 class 静态块语法、`structuredClone` 和 `Object.hasOwn`，因此要求：
+
+| Edge  | Firefox | Chrome | Safari / iOS | Opera |
+| ----- | ------- | ------ | ------------ | ----- |
+| >= 98 | >= 94   | >= 98  | >= 16.4      | >= 84 |
+
+如果需要支持更低版本，class 静态块是语法，无法通过 polyfill 补齐，需要在业务构建中转译 `mermaid`（以及 `@mermaid-js/parser`），同时引入 `structuredClone`、`Object.hasOwn`、`Array.prototype.at` 的 polyfill（如 `core-js`）。使用 `@antdv-next/x` 的 ESM 入口且未渲染 `Mermaid`（或在构建中将 `Mermaid` 摇树移除）的应用不会在运行时加载 `mermaid`（`Mermaid` 仅在渲染时按需动态导入 `mermaid/dist/mermaid.core.mjs`），因此不受影响。
