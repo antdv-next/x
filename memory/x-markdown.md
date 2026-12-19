@@ -924,3 +924,26 @@ escaping with the standard-entity baseline).
   destination inside the wrapper" (`https://example.com/a，b`,
   `https://example.com/path。说明`); the unwrapped `…/path，继续` cases still end
   at the CJK punctuation.
+
+#### 2026-12-19: `marked` pinned to exact `18.0.10` for the documented browser floor (`ant-design/x#2101`)
+
+- **Why:** `marked@18.0.11` introduced `Object.hasOwn` (Chrome 93 / Firefox 92),
+  breaking reference links (`[text][1]`), LaTeX, and custom extensions on the
+  documented browser floor (`packages/x-markdown/README.md`: Edge/Chrome ≥ 92,
+  Firefox ≥ 90, Safari ≥ 15.4, Opera ≥ 78). Pinning `"marked": "18.0.10"` (exact
+  version, no `^` range) prevents consumers or CI from drifting above the floor.
+- **Guard:** `packages/x-markdown/src/XMarkdown/__tests__/compat.test.ts`
+  asserts the exact pin, scans every file reachable from `packages/x-markdown`'s
+  runtime dependencies (including downstream-only `linkify-it` and its
+  transitive pnpm dependencies) with `acorn` / `acorn-walk` for syntax and
+  built-ins above the floor, and exercises both `Parser` (with `Object.hasOwn`
+  deleted) and full Vue `XMarkdown` rendering (with `Latex()` and
+  `streaming: true`, allowing `Object.hasOwn` only for `jsdom@28`'s own internal
+  WebIDL layer while throwing on any call from `x-markdown` or its runtime
+  dependencies).
+- **Ground-truth delta vs `18.4.1` (partially supersedes the 2026-12-08 `www.`
+  note):** `18.0.10` keeps the v18 strikethrough and whitespace-only list-marker
+  rules, but predates the `18.1+` stricter `www.` preceding-character check, so
+  `（www.example.com/路径），继续` is again linked by marked and trimmed by our
+  wrapper exception to `http://www.example.com/路径`. Covering test:
+  `parser.test.ts` "keeps marked's www prefix and honors the GFM option".

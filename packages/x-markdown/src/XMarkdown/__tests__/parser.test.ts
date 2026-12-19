@@ -191,12 +191,21 @@ describe("XMarkdown Parser (marked v18)", () => {
     );
 
     it("keeps marked's www prefix and honors the GFM option", () => {
-      // GFM's extended autolink rule requires a `www.` run to be preceded by
-      // the start of the line, whitespace or one of `*_~(`. marked 18 follows
-      // it, so a full-width `（` no longer starts an autolink (marked 16
-      // linked the whole run, prose included).
-      expect(new Parser().parse("（www.example.com/路径），继续")).toBe(
-        "<p>（www.example.com/路径），继续</p>",
+      // marked 18.0.10 (pinned for the Chrome 92 / Firefox 90 browser floor)
+      // predates marked 18.1+'s stricter `www.` boundary check, so a full-width
+      // `（www.` run is still autolinked by marked and trimmed by our wrapper
+      // rule while keeping marked's `http://` prefix.
+      const wrappedDoc = parseDocument(
+        new Parser().parse("（www.example.com/路径），继续"),
+      );
+      expect(wrappedDoc.querySelector("a")?.getAttribute("href")).toBe(
+        "http://www.example.com/路径",
+      );
+      expect(wrappedDoc.querySelector("a")?.textContent).toBe(
+        "www.example.com/路径",
+      );
+      expect(wrappedDoc.querySelector("p")?.textContent).toBe(
+        "（www.example.com/路径），继续",
       );
 
       const input = "看 www.example.com/路径 后面";

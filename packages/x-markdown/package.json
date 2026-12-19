@@ -37,10 +37,12 @@
     "dompurify": "^3.1.0",
     "katex": "^0.16.25",
     "linkify-it": "^6.1.0",
-    "marked": "^18.4.0"
+    "marked": "18.0.10"
   },
   "devDependencies": {
-    "@types/dompurify": "^3.0.5"
+    "@types/dompurify": "^3.0.5",
+    "acorn": "^8.16.0",
+    "acorn-walk": "^8.3.5"
   },
   "peerDependencies": {
     "vue": ">=3.5.0"
