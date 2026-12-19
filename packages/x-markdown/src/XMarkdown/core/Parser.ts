@@ -236,12 +236,15 @@ export class Parser {
     const safeTokenizer: Record<string, Tokenize> = {};
     for (const name of Object.keys(tokenizer)) {
       const tokenize = tokenizer[name];
-      // Probe the extension and marked's built-in tokenizer with child parsing stubbed out, so
-      // only the delimiter decision is compared. Same match: marked handles it. Different
-      // match: the extension wins only when a CJK character touches a delimiter run, and only
-      // then are its children parsed. Text without CJK stays identical to marked (the
-      // extension's own `del` disagrees with GFM on e.g. `~.~*` and `~*~é`), `pedantic` keeps
-      // working, and no subtree is parsed twice.
+      // Probe the extension with child parsing stubbed out, so only the delimiter decision is
+      // made. The extension wins only when a CJK character touches a delimiter run, and only
+      // then are its children parsed; otherwise marked handles it. Text without CJK stays
+      // identical to marked (the extension's own `del` disagrees with GFM on e.g. `~.~*` and
+      // `~*~é`), `pedantic` keeps working (marked's pedantic rules short-circuit the extension's
+      // `emStrongLDelim`/`delLDelim`), and no subtree is parsed twice. marked's built-in
+      // tokenizer is deliberately not probed here: on long CJK paragraphs where marked cannot
+      // close a delimiter, probing it rescans the remainder of the paragraph on every marker
+      // and makes parsing quadratic (see `memory/x-markdown.md`).
       safeTokenizer[name] = function (
         this: { lexer: object },
         src: string,
@@ -249,25 +252,17 @@ export class Parser {
         prevChar = "",
       ) {
         try {
-          const builtin = (
-            Object.getPrototypeOf(this) as Record<string, Tokenize | undefined>
-          )[name];
           const lexer = this.lexer;
           let mine: { type?: unknown; raw?: unknown } | undefined;
-          let base: { type?: unknown; raw?: unknown } | undefined;
           this.lexer = Object.create(lexer, {
             inlineTokens: { value: () => [] },
           });
           try {
             mine = tokenize.call(this, src, maskedSrc, prevChar) as typeof mine;
-            base = builtin?.call(this, src, maskedSrc, prevChar) as typeof base;
           } finally {
             this.lexer = lexer;
           }
           if (!mine || typeof mine.raw !== "string") return false;
-          if (base && base.type === mine.type && base.raw === mine.raw) {
-            return false;
-          }
           if (!touchesCjk(mine.raw, src, maskedSrc, prevChar)) return false;
           return tokenize.call(this, src, maskedSrc, prevChar);
         } catch {

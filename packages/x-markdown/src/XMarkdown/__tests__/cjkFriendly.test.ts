@@ -155,6 +155,14 @@ describe("cjkFriendly", () => {
     }
   });
 
+  it("stays linear on long CJK paragraphs with many emphasis runs", () => {
+    const md = "这是**加粗：**后文，".repeat(400);
+    const start = Date.now();
+    const html = inline(md);
+    expect(Date.now() - start).toBeLessThan(500);
+    expect(html.match(/<strong>加粗：<\/strong>/g)).toHaveLength(400);
+  });
+
   it("keeps pedantic mode as before", () => {
     const config = { pedantic: true };
     expect(inline("**foo:**bar", { config })).toBe(
