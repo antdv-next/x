@@ -105,20 +105,21 @@ import "@antdv-next/x-markdown/themes/light.css";
 
 ### Props
 
-| 属性                     | 说明                                 | 类型                                      | 默认值          |
-| ------------------------ | ------------------------------------ | ----------------------------------------- | --------------- |
-| content                  | 需要渲染的 Markdown 内容             | `string`                                  | -               |
-| components               | 将 HTML 节点映射为自定义 Vue 组件    | `Record<string, Component>`               | -               |
-| componentsProps          | 按标签名向自定义组件传递额外 props   | `Record<string, Record<string, unknown>>` | -               |
-| streaming                | 流式渲染行为配置                     | `StreamingOption`                         | -               |
-| config                   | Marked 解析配置                      | `MarkedConfig`                            | `{ gfm: true }` |
-| className                | 根容器的额外 CSS 类名                | `string`                                  | -               |
-| style                    | 根容器的内联样式                     | `Record<string, string>`                  | -               |
-| paragraphTag             | 段落使用的 HTML 标签                 | `string`                                  | `'p'`           |
-| openLinksInNewTab        | 是否为所有链接添加 `target="_blank"` | `boolean`                                 | `true`          |
-| protectCustomTagNewlines | 是否保留自定义标签内部的换行         | `boolean`                                 | `true`          |
-| escapeRawHtml            | 是否将原始 HTML 转义为纯文本         | `boolean`                                 | `false`         |
-| debug                    | 是否开启调试模式                     | `boolean`                                 | `false`         |
+| 属性                     | 说明                                   | 类型                                      | 默认值          |
+| ------------------------ | -------------------------------------- | ----------------------------------------- | --------------- |
+| content                  | 需要渲染的 Markdown 内容               | `string`                                  | -               |
+| components               | 将 HTML 节点映射为自定义 Vue 组件      | `Record<string, Component>`               | -               |
+| componentsProps          | 按标签名向自定义组件传递额外 props     | `Record<string, Record<string, unknown>>` | -               |
+| streaming                | 流式渲染行为配置                       | `StreamingOption`                         | -               |
+| config                   | Marked 解析配置                        | `MarkedConfig`                            | `{ gfm: true }` |
+| className                | 根容器的额外 CSS 类名                  | `string`                                  | -               |
+| style                    | 根容器的内联样式                       | `Record<string, string>`                  | -               |
+| paragraphTag             | 段落使用的 HTML 标签                   | `string`                                  | `'p'`           |
+| openLinksInNewTab        | 是否为所有链接添加 `target="_blank"`   | `boolean`                                 | `true`          |
+| protectCustomTagNewlines | 是否保留自定义标签内部的换行           | `boolean`                                 | `true`          |
+| escapeRawHtml            | 是否将原始 HTML 转义为纯文本           | `boolean`                                 | `false`         |
+| cjkFriendly              | 是否开启中日韩友好的加粗、斜体、删除线 | `boolean`                                 | `true`          |
+| debug                    | 是否开启调试模式                       | `boolean`                                 | `false`         |
 
 ### 向自定义组件传递额外的 props
 
