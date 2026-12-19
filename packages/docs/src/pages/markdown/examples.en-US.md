@@ -15,22 +15,24 @@ Use this page for a quick setup to render LLM Markdown output, then scale to str
 <demo src="./demo/code-highlighter.vue">Component Extension</demo>
 <demo src="./demo/custom-plugin.vue">Plugin Extension</demo>
 <demo src="./demo/escape-raw-html.vue">Security & Links</demo>
+<demo src="./demo/cjk-friendly.vue">CJK Emphasis</demo>
 
 ## API
 
-| Property                 | Description                             | Type                        | Default         |
-| ------------------------ | --------------------------------------- | --------------------------- | --------------- |
-| content                  | Markdown content to render              | `string`                    | `''`            |
-| components               | Map HTML nodes to custom Vue components | `Record<string, Component>` | `{}`            |
-| streaming                | Streaming behavior config               | `StreamingOption`           | -               |
-| config                   | Marked parse config                     | `MarkedConfig`              | `{ gfm: true }` |
-| className                | Extra CSS class for root container      | `string`                    | -               |
-| style                    | Inline styles for root container        | `Record<string, string>`    | -               |
-| paragraphTag             | HTML tag for paragraphs                 | `string`                    | `'p'`           |
-| openLinksInNewTab        | Add `target="_blank"` to all links      | `boolean`                   | `true`          |
-| protectCustomTagNewlines | Preserve newlines inside custom tags    | `boolean`                   | `true`          |
-| escapeRawHtml            | Escape raw HTML as plain text           | `boolean`                   | `false`         |
-| debug                    | Enable debug mode                       | `boolean`                   | `false`         |
+| Property                 | Description                                                                                                                                                                                                                                                                                | Type                        | Default         |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------- | --------------- |
+| content                  | Markdown content to render                                                                                                                                                                                                                                                                 | `string`                    | `''`            |
+| components               | Map HTML nodes to custom Vue components                                                                                                                                                                                                                                                    | `Record<string, Component>` | `{}`            |
+| streaming                | Streaming behavior config                                                                                                                                                                                                                                                                  | `StreamingOption`           | -               |
+| config                   | Marked parse config                                                                                                                                                                                                                                                                        | `MarkedConfig`              | `{ gfm: true }` |
+| className                | Extra CSS class for root container                                                                                                                                                                                                                                                         | `string`                    | -               |
+| style                    | Inline styles for root container                                                                                                                                                                                                                                                           | `Record<string, string>`    | -               |
+| paragraphTag             | HTML tag for paragraphs                                                                                                                                                                                                                                                                    | `string`                    | `'p'`           |
+| openLinksInNewTab        | Add `target="_blank"` to all links                                                                                                                                                                                                                                                         | `boolean`                   | `true`          |
+| protectCustomTagNewlines | Preserve newlines inside custom tags                                                                                                                                                                                                                                                       | `boolean`                   | `true`          |
+| escapeRawHtml            | Escape raw HTML as plain text                                                                                                                                                                                                                                                              | `boolean`                   | `false`         |
+| cjkFriendly              | Whether bold, italic and strikethrough work next to CJK text. Under CommonMark, `**重点：**请注意` (punctuation before the closing `**`, CJK right after it) is not bold; when enabled, CJK characters count as punctuation for that check. ASCII-only content is parsed exactly as before | `boolean`                   | `true`          |
+| debug                    | Enable debug mode                                                                                                                                                                                                                                                                          | `boolean`                   | `false`         |
 
 ### StreamingOption
 

@@ -7,6 +7,7 @@ import { defineConfig } from "vite-plus";
 const external = [
   "vue",
   "marked",
+  "marked-cjk-friendly",
   "katex",
   "dompurify",
   "linkify-it",

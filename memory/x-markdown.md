@@ -966,3 +966,24 @@ escaping with the standard-entity baseline).
   `（www.example.com/路径），继续` is again linked by marked and trimmed by our
   wrapper exception to `http://www.example.com/路径`. Covering test:
   `parser.test.ts` "keeps marked's www prefix and honors the GFM option".
+
+#### 2026-12-19: CJK-friendly emphasis enabled by default (`ant-design/x#2102`)
+
+- **What:** `cjkFriendly?: boolean` (default `true`) mounts
+  `marked-cjk-friendly@0.1.3` (pinned exact in `packages/x-markdown/package.json`
+  and checked by `compat.test.ts`) wrapped in `Parser.configureCjkFriendly()`,
+  so `**重点：**请注意`, `*斜体，*后文`, and `~~删除。~~后文` close cleanly next
+  to CJK characters while non-CJK / pure-ASCII input stays byte-identical to
+  stock `marked@18.0.10`.
+- **Mount order & rebuild invariant:** `configureCjkFriendly()` runs inside
+  `Parser.createMarkedInstance()` right after `configureBareAutolinks()` and
+  **before** `instance.use(this.options.config)`, preserving both user
+  `config.tokenizer` precedence (`url`, `emStrong`, etc.) and downstream's CJK
+  bare-URL autolink boundary rules. `Parser.setOptions()` rebuilds
+  `markdownInstance` whenever `cjkFriendly` changes, and `index.vue` watches
+  `props.cjkFriendly` so reactive prop toggles take effect immediately.
+- **Covering tests:** `cjkFriendly.test.ts` (CJK flanking, links/autolinks,
+  3000-case non-CJK fuzz parity, astral Han / variation selectors, deep nesting
+  complexity, `pedantic` parity, reactive toggle, user tokenizer precedence,
+  LaTeX coexistence, error fallback, streaming monotonicity, and incremental
+  sections) and `compat.test.ts` (exact pin + dependency floor scan).
