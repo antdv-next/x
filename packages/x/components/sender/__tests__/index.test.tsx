@@ -5330,4 +5330,174 @@ describe("Sender", () => {
     expect(editable.style.overflowY).toBe("auto");
     wrapper.unmount();
   });
+
+  it("should preserve caret position when clicking text in slot mode", async () => {
+    const host = createHost();
+    const origElementFromPoint = document.elementFromPoint;
+    const wrapper = mount(Sender, {
+      attachTo: host,
+      props: {
+        slotConfig: [{ type: "text", value: "hello world" }],
+      },
+    });
+    try {
+      await wrapper.vm.$nextTick();
+      await wrapper.vm.$nextTick();
+
+      const editable = wrapper.find<HTMLElement>(
+        ".antd-sender-input-slot",
+      ).element;
+      document.elementFromPoint = () => editable;
+      const textNode = editable.firstChild as Text;
+      editable.focus();
+
+      const selection = window.getSelection()!;
+      const range = document.createRange();
+      range.setStart(textNode, 2);
+      range.collapse(true);
+      selection.removeAllRanges();
+      selection.addRange(range);
+
+      const event = new MouseEvent("mousedown", {
+        bubbles: true,
+        cancelable: true,
+      });
+      editable.dispatchEvent(event);
+      await wrapper.vm.$nextTick();
+
+      expect(event.defaultPrevented).toBe(false);
+      expect(window.getSelection()?.anchorNode).toBe(textNode);
+      expect(window.getSelection()?.anchorOffset).toBe(2);
+    } finally {
+      document.elementFromPoint = origElementFromPoint;
+      cleanup(host, wrapper);
+    }
+  });
+
+  it("should focus slot editor when clicking content padding while unfocused without resetting caret when focused", async () => {
+    const host = createHost();
+    const wrapper = mount(Sender, {
+      attachTo: host,
+      props: {
+        slotConfig: [{ type: "text", value: "hello world" }],
+      },
+    });
+    await wrapper.vm.$nextTick();
+    await wrapper.vm.$nextTick();
+
+    const content = wrapper.find<HTMLElement>(".antd-sender-content").element;
+    const editable = wrapper.find<HTMLElement>(
+      ".antd-sender-input-slot",
+    ).element;
+    const textNode = editable.firstChild as Text;
+
+    // Unfocused: clicking content padding focuses editor
+    const unfocusedEvent = new MouseEvent("mousedown", {
+      bubbles: true,
+      cancelable: true,
+    });
+    content.dispatchEvent(unfocusedEvent);
+    await wrapper.vm.$nextTick();
+
+    expect(unfocusedEvent.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(editable);
+
+    // Already focused with caret in middle: clicking content padding keeps focus and caret
+    const selection = window.getSelection()!;
+    const range = document.createRange();
+    range.setStart(textNode, 3);
+    range.collapse(true);
+    selection.removeAllRanges();
+    selection.addRange(range);
+
+    const focusedEvent = new MouseEvent("mousedown", {
+      bubbles: true,
+      cancelable: true,
+    });
+    content.dispatchEvent(focusedEvent);
+    await wrapper.vm.$nextTick();
+
+    expect(focusedEvent.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(editable);
+    expect(window.getSelection()?.anchorNode).toBe(textNode);
+    expect(window.getSelection()?.anchorOffset).toBe(3);
+    cleanup(host, wrapper);
+  });
+
+  it("should not steal focus from nested slot input on mousedown", async () => {
+    const host = createHost();
+    const wrapper = mount(Sender, {
+      attachTo: host,
+      props: {
+        slotConfig: [
+          { type: "text", value: "prefix " },
+          { type: "input", key: "k", props: { defaultValue: "abc" } },
+        ],
+      },
+    });
+    await wrapper.vm.$nextTick();
+    await wrapper.vm.$nextTick();
+
+    const slotInput = wrapper.find<HTMLInputElement>(
+      "input.antd-sender-slot-input",
+    ).element;
+    slotInput.focus();
+    slotInput.setSelectionRange(1, 1);
+
+    const event = new MouseEvent("mousedown", {
+      bubbles: true,
+      cancelable: true,
+    });
+    slotInput.dispatchEvent(event);
+    await wrapper.vm.$nextTick();
+
+    expect(event.defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(slotInput);
+    expect(slotInput.selectionStart).toBe(1);
+    cleanup(host, wrapper);
+  });
+
+  it("should keep non-slot textarea focus behavior on mousedown", async () => {
+    const host = createHost();
+    const wrapper = mount(Sender, {
+      attachTo: host,
+      props: {
+        value: "hello world",
+      },
+    });
+    await wrapper.vm.$nextTick();
+
+    const textarea = wrapper.find<HTMLTextAreaElement>("textarea").element;
+    const content = wrapper.find<HTMLElement>(".antd-sender-content").element;
+    const suffixBtn = wrapper.find<HTMLButtonElement>(
+      ".antd-sender-actions-btn",
+    ).element;
+
+    // Clicking content padding focuses textarea
+    const paddingEvent = new MouseEvent("mousedown", {
+      bubbles: true,
+      cancelable: true,
+    });
+    content.dispatchEvent(paddingEvent);
+    await wrapper.vm.$nextTick();
+    expect(paddingEvent.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(textarea);
+
+    // Clicking inside textarea does not preventDefault
+    const inputEvent = new MouseEvent("mousedown", {
+      bubbles: true,
+      cancelable: true,
+    });
+    textarea.dispatchEvent(inputEvent);
+    expect(inputEvent.defaultPrevented).toBe(false);
+
+    // Clicking suffix action button prevents blurring textarea
+    const suffixEvent = new MouseEvent("mousedown", {
+      bubbles: true,
+      cancelable: true,
+    });
+    suffixBtn.dispatchEvent(suffixEvent);
+    expect(suffixEvent.defaultPrevented).toBe(true);
+    cleanup(host, wrapper);
+  });
 });

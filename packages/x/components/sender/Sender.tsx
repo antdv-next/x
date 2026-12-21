@@ -377,6 +377,46 @@ export default defineComponent({
       })),
     );
 
+    const onContentMouseDown = (e: MouseEvent) => {
+      const inputNode =
+        inputRef.value?.nativeElement ??
+        containerRef.value?.querySelector<HTMLElement>(
+          `.${prefixCls.value}-input`,
+        ) ??
+        null;
+      if (!inputNode) return;
+
+      // Clicking inside the input itself (TextArea, ProseMirror root, or nested slot controls):
+      // let native browser / ProseMirror / slot controls handle focus and caret placement.
+      if (e.target instanceof Node && inputNode.contains(e.target)) {
+        return;
+      }
+
+      // Clicking empty space on the content container itself (padding / blank gap):
+      // prevent losing focus, and focus the input only when not already focused.
+      if (e.target === e.currentTarget) {
+        e.preventDefault();
+        if (!props.disabled && !inputNode.contains(document.activeElement)) {
+          inputRef.value?.focus({ preventScroll: true });
+        }
+        return;
+      }
+
+      // Clicking prefix / suffix actions in non-slot mode: keep focus on the textarea
+      // unless the click targets a focusable form control.
+      if (!isSlotMode.value) {
+        const targetEl = e.target instanceof Element ? e.target : null;
+        const isFocusableControl = Boolean(
+          targetEl?.closest(
+            'input, textarea, select, [contenteditable="true"]',
+          ),
+        );
+        if (!isFocusableControl) {
+          e.preventDefault();
+        }
+      }
+    };
+
     // Render helpers
     const renderNode = (
       node: BaseNode | NodeRender | undefined,
@@ -448,17 +488,7 @@ export default defineComponent({
           <div
             class={[`${cls}-content`, mergedClasses.value.content]}
             style={props.styles.content}
-            onMousedown={(e: MouseEvent) => {
-              const inputNode = containerRef.value?.querySelector(
-                `.${cls}-input`,
-              );
-              if (!isSlotMode.value && e.target !== inputNode) {
-                e.preventDefault();
-              }
-              if (e.target === inputNode || e.target === containerRef.value) {
-                inputRef.value?.focus();
-              }
-            }}
+            onMousedown={onContentMouseDown}
           >
             {/* Prefix */}
             {prefixNode && (
