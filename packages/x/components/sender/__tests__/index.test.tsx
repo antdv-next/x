@@ -5333,7 +5333,10 @@ describe("Sender", () => {
 
   it("should preserve caret position when clicking text in slot mode", async () => {
     const host = createHost();
-    const origElementFromPoint = document.elementFromPoint;
+    const elementFromPointDescriptor = Object.getOwnPropertyDescriptor(
+      document,
+      "elementFromPoint",
+    );
     const wrapper = mount(Sender, {
       attachTo: host,
       props: {
@@ -5347,7 +5350,12 @@ describe("Sender", () => {
       const editable = wrapper.find<HTMLElement>(
         ".antd-sender-input-slot",
       ).element;
-      document.elementFromPoint = () => editable;
+      // jsdom does not implement elementFromPoint; define it without leaking
+      // the unbound method reference through a lint-visible property read.
+      Object.defineProperty(document, "elementFromPoint", {
+        configurable: true,
+        value: () => editable,
+      });
       const textNode = editable.firstChild as Text;
       editable.focus();
 
@@ -5369,7 +5377,15 @@ describe("Sender", () => {
       expect(window.getSelection()?.anchorNode).toBe(textNode);
       expect(window.getSelection()?.anchorOffset).toBe(2);
     } finally {
-      document.elementFromPoint = origElementFromPoint;
+      if (elementFromPointDescriptor) {
+        Object.defineProperty(
+          document,
+          "elementFromPoint",
+          elementFromPointDescriptor,
+        );
+      } else {
+        Reflect.deleteProperty(document, "elementFromPoint");
+      }
       cleanup(host, wrapper);
     }
   });
@@ -5463,6 +5479,11 @@ describe("Sender", () => {
       attachTo: host,
       props: {
         value: "hello world",
+        prefix: h("span", { class: "custom-prefix" }, [
+          h("span", { class: "ce-empty", contenteditable: "" }),
+          h("span", { class: "ce-plain", contenteditable: "plaintext-only" }),
+          h("span", { class: "ce-false", contenteditable: "false" }),
+        ]),
       },
     });
     await wrapper.vm.$nextTick();
@@ -5498,6 +5519,24 @@ describe("Sender", () => {
     });
     suffixBtn.dispatchEvent(suffixEvent);
     expect(suffixEvent.defaultPrevented).toBe(true);
+
+    // Editable prefix controls keep native mousedown (contenteditable=""/plaintext-only)
+    for (const selector of [".ce-empty", ".ce-plain"]) {
+      const event = new MouseEvent("mousedown", {
+        bubbles: true,
+        cancelable: true,
+      });
+      wrapper.find(selector).element.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
+    }
+
+    // Non-editable prefix content still prevents blurring the textarea
+    const nonEditableEvent = new MouseEvent("mousedown", {
+      bubbles: true,
+      cancelable: true,
+    });
+    wrapper.find(".ce-false").element.dispatchEvent(nonEditableEvent);
+    expect(nonEditableEvent.defaultPrevented).toBe(true);
     cleanup(host, wrapper);
   });
 });

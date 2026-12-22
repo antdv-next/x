@@ -408,7 +408,7 @@ export default defineComponent({
         const targetEl = e.target instanceof Element ? e.target : null;
         const isFocusableControl = Boolean(
           targetEl?.closest(
-            'input, textarea, select, [contenteditable="true"]',
+            'input, textarea, select, [contenteditable]:not([contenteditable="false"])',
           ),
         );
         if (!isFocusableControl) {
