@@ -1,4 +1,11 @@
-import { computed, onScopeDispose, ref, watch, type Ref } from "vue";
+import {
+  computed,
+  getCurrentScope,
+  onScopeDispose,
+  ref,
+  watch,
+  type Ref,
+} from "vue";
 
 import type { TypewriterConfig } from "../interface";
 
@@ -566,7 +573,9 @@ export function useTypewriter(
   // onScopeDispose covers both component unmount and a bare effectScope, so
   // the rAF loop never outlives its owner (getCurrentInstance()+onBeforeUnmount
   // would leak it when the composable runs in a plain scope).
-  onScopeDispose(stop);
+  if (getCurrentScope()) {
+    onScopeDispose(stop);
+  }
 
   return computed(() => {
     const text = input.value;

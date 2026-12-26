@@ -1,6 +1,8 @@
 import { mount } from "@vue/test-utils";
+import DOMPurify from "dompurify";
 import { describe, expect, it } from "vitest";
 import { defineComponent, h, markRaw, type VNode } from "vue";
+import { renderToString } from "vue/server-renderer";
 
 import { VueRenderer } from "../core/VueRenderer";
 import XMarkdown from "../index.vue";
@@ -220,5 +222,57 @@ describe("XMarkdown animateInsideComponents", () => {
     expect(codeChildren).toHaveLength(1);
     expect(typeof codeChildren[0].children).toBe("string");
     expect(codeChildren[0].children).toBe("const a = 1;");
+  });
+});
+
+describe("VueRenderer SSR / no DOM safety", () => {
+  it("sanitizes and renders content when DOMPurify.sanitize is unavailable", async () => {
+    const receivedProps: Array<Record<string, unknown>> = [];
+    const CustomTag = defineComponent({
+      name: "CustomTag",
+      inheritAttrs: false,
+      props: {
+        streamStatus: String,
+      },
+      setup(props, { attrs, slots }) {
+        return () => {
+          receivedProps.push({ ...attrs, streamStatus: props.streamStatus });
+          return h(
+            "section",
+            { ...attrs, "data-status": props.streamStatus },
+            slots.default?.(),
+          );
+        };
+      },
+    });
+    const renderer = new VueRenderer({
+      components: { "custom-tag": CustomTag },
+      enableAnimation: false,
+    });
+    const purify = DOMPurify as unknown as { sanitize?: unknown };
+    const originalSanitize = purify.sanitize;
+    purify.sanitize = undefined;
+    try {
+      const html = await renderToString(
+        renderer.render(
+          '<custom-tag data-id="1">content</custom-tag><iframe src="https://example.com"></iframe>',
+        ),
+      );
+      expect(receivedProps).toContainEqual(
+        expect.objectContaining({
+          "data-id": "1",
+          streamStatus: "done",
+        }),
+      );
+      expect(html).toContain('data-id="1"');
+      expect(html).toContain('data-status="done"');
+      expect(html).toContain("content");
+      expect(html).not.toContain("<iframe");
+
+      const simple = await renderToString(renderer.render("<p>hello</p>"));
+      expect(simple).toContain("<p>hello</p>");
+    } finally {
+      purify.sanitize = originalSanitize;
+    }
   });
 });

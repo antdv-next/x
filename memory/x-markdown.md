@@ -1000,3 +1000,75 @@ escaping with the standard-entity baseline).
   user tokenizer precedence, LaTeX coexistence, error fallback, streaming
   monotonicity, and incremental sections) and `compat.test.ts` (exact pin +
   dependency floor scan).
+
+#### 2026-12-25: SSR sanitizer without a browser DOM (`ant-design/x#2116`)
+
+- **What:** `packages/x-markdown` can now render with `vue/server-renderer` in a
+  pure Node environment where `window`, `document`, and `DOMPurify.sanitize`
+  are absent. Upstream #2116 sanitizes HTML with
+  `html-react-parser`'s `htmlToDOM` plus a pure-JS AST allowlist; downstream
+  reaches the same contract with `htmlparser2` (`parseDOM`) and `domhandler`
+  nodes in `core/ssrSanitize.ts`. Both new dependencies are runtime
+  dependencies and are scanned by `compat.test.ts` for the documented browser
+  floor; they are externalized in `vite.build.config.ts`.
+- **Allowlist parity:** `VueRenderer.purifyConfig()` is the single source for
+  both DOMPurify (browser) and `sanitizeHtmlToDomForSSR` (server). It is
+  downstream's existing fixed list: no SVG/video/textarea/style/caption/col
+  tags and no `dompurifyConfig` prop. `data-*` attributes remain allowed by
+  DOMPurify's default `ALLOW_DATA_ATTR`, matching the browser path. Do not
+  widen the server sanitizer to upstream's default DOMPurify profile; keep the
+  server and browser allowlists identical.
+- **Browser bundle & library build:** `core/ssrSanitize.browser.ts` (returns
+  `[]`) is mapped in `package.json#browser` for the `dist` and `src` paths so
+  client bundles do not ship the server sanitizer tables; `VueRenderer` only
+  calls the SSR path when `typeof DOMPurify.sanitize !== "function"`. Because
+  Vite/Rolldown honors `package.json#browser` by default, `vite.build.config.ts`
+  sets `resolve.mainFields: ["module", "jsnext:main", "jsnext"]` (omitting
+  `"browser"`) so the library build emits both `dist/XMarkdown/core/ssrSanitize.js`
+  and `dist/XMarkdown/core/ssrSanitize.browser.js` and keeps `VueRenderer.js`
+  importing `./ssrSanitize.js`. Do not remove that `resolve.mainFields` setting
+  or the published `dist/` package will hardcode the browser stub and break Node
+  SSR.
+- **SSR tail marker & lifecycle:** downstream's `Parser.injectTailMarker()` used
+  `document.createElement` to insert `<xmd-tail>` after the last meaningful
+  text node. Upstream #2116 has no equivalent DOM step. The SSR fallback
+  `injectTailMarkerWithoutDom()` walks the serialized HTML and inserts after the
+  last non-whitespace text node (treating `&nbsp;` / `&#160;` / `&#xA0;` and
+  ASCII whitespace entities as whitespace so it aligns with browser
+  `textContent.trim()`), returning HTML unchanged when the last meaningful node
+  is an element (matching the browser DOM walk). It handles rawtext
+  `script`/`style` content and ignores comments/declarations.
+  `VueRenderer.render()` returns `h(Fragment, [])` (never `h(Fragment)` with
+  `null` children) for empty or sanitized-to-nothing HTML so Vue's
+  `renderToString` does not throw on `children.length`.
+  `useTypewriter` guards `onScopeDispose(stop)` with `getCurrentScope()` so
+  `renderToString` emits no Vue warnings.
+- **Known limitation (malformed HTML tree repair):** the server and browser
+  allowlists are identical, but `htmlparser2` does not run HTML5 adoption-agency
+  or foster-parenting tree repair the way a browser DOM does. Malformed raw HTML
+  can therefore produce different element trees between SSR and client DOMPurify
+  and trigger Vue hydration mismatches (not a security issue — disallowed tags,
+  event handlers, and unsafe URLs are still stripped). Known examples (server vs
+  client):
+  - `<h1>a</h2>b`: `<h1>ab</h1>` vs `<h1>a</h1>b`
+  - `<em>a<strong>b</em>c</strong>`: `c` loses its `<strong>` on the server
+  - `<table><tr><td>a</td></tr><p>x</p></table>`: `<p>` stays inside `<table>`
+    vs foster-parented before it
+  - `<tr><td>x</td></tr>` outside a table: kept vs reduced to `x`
+  - `<noscript><p>x</p></noscript>y`: `y` vs `<p>x</p>y`
+    Accepted limitation; do not pull in a full HTML5 tree builder to chase these.
+- **Known limitation (Latex plugin in bare Node):** the built
+  `plugins/Latex/index.js` imports `katex/dist/katex.min.css`, so loading the
+  Latex plugin during SSR requires a bundler that handles CSS imports (for
+  example Vite `ssr.noExternal`) rather than bare Node ESM execution.
+- **Animation:** downstream's `AnimationText` renders fade `<span>`s during
+  SSR when `enableAnimation` is on (the default), unlike upstream's test
+  expectations for bare markup; SSR tests assert against that structure and
+  `streaming: { enableAnimation: false }` for plain-markup cases.
+- **Covering tests:** `ssr.test.ts` (node environment: Markdown/GFM, custom
+  components, code, LaTeX, streaming presets, XSS filtering, deep nesting,
+  sanitizer options, DOM-free tail marker including `&nbsp;`, and
+  sanitized-to-empty inputs), `ssrHydration.test.ts` (SSR -> client DOMPurify
+  hydration parity without console warnings, DOM unchanged after hydration),
+  `VueRenderer.test.ts` (SSR/no-DOM fallback), and `compat.test.ts` (SSR path
+  under missing floor built-ins).

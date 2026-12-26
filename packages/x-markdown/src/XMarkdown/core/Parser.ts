@@ -540,6 +540,10 @@ export class Parser {
       return html;
     }
 
+    if (typeof document === "undefined") {
+      return this.injectTailMarkerWithoutDom(html, tailMarker);
+    }
+
     const container = document.createElement("div");
     container.innerHTML = html;
 
@@ -581,6 +585,109 @@ export class Parser {
     );
 
     return container.innerHTML;
+  }
+
+  /**
+   * Server fallback for `injectTailMarker`: walks the serialized Markdown HTML
+   * without a DOM and inserts the marker after the last non-whitespace text
+   * node, matching the browser path (which inserts into the parent after that
+   * text node). If the last meaningful node is an element, nothing is inserted.
+   */
+  private injectTailMarkerWithoutDom(html: string, tailMarker: string): string {
+    const length = html.length;
+    let index = 0;
+    const state: {
+      lastKind: "text" | "element" | null;
+      insertAt: number;
+    } = { lastKind: null, insertAt: -1 };
+
+    const HTML_WHITESPACE_ENTITY =
+      /&(?:nbsp|#0*(?:9|10|12|13|32|160)|#x0*(?:9|a|c|d|20|a0));/gi;
+
+    const recordText = (start: number, end: number) => {
+      if (
+        start < end &&
+        html.slice(start, end).replace(HTML_WHITESPACE_ENTITY, " ").trim()
+      ) {
+        state.lastKind = "text";
+        state.insertAt = end;
+      }
+    };
+
+    while (index < length) {
+      const lt = html.indexOf("<", index);
+      if (lt === -1) {
+        recordText(index, length);
+        break;
+      }
+      recordText(index, lt);
+
+      if (html.startsWith("<!--", lt)) {
+        const end = html.indexOf("-->", lt + 4);
+        index = end === -1 ? length : end + 3;
+        continue;
+      }
+      if (html.startsWith("<![CDATA[", lt)) {
+        const end = html.indexOf("]]>", lt + 9);
+        index = end === -1 ? length : end + 3;
+        continue;
+      }
+      if (
+        html.startsWith("<!", lt) ||
+        html.startsWith("<?", lt) ||
+        html.startsWith("</", lt)
+      ) {
+        const end = html.indexOf(">", lt + 2);
+        index = end === -1 ? length : end + 1;
+        continue;
+      }
+
+      if (lt + 1 >= length || !/[a-zA-Z]/.test(html[lt + 1])) {
+        recordText(lt, lt + 1);
+        index = lt + 1;
+        continue;
+      }
+
+      let pos = lt + 1;
+      let quote: string | null = null;
+      while (pos < length) {
+        const ch = html[pos];
+        if (quote) {
+          if (ch === quote) quote = null;
+        } else if (ch === '"' || ch === "'") {
+          quote = ch;
+        } else if (ch === ">") {
+          break;
+        }
+        pos += 1;
+      }
+      if (pos >= length) {
+        break;
+      }
+
+      const tagContent = html.slice(lt + 1, pos);
+      const nameMatch = /^([a-zA-Z][^\s/>]*)/.exec(tagContent);
+      const tagName = nameMatch ? nameMatch[1].toLowerCase() : "";
+      const selfClosing = /\/\s*$/.test(tagContent);
+      state.lastKind = "element";
+      index = pos + 1;
+
+      if (!selfClosing && (tagName === "script" || tagName === "style")) {
+        const closeMatch = new RegExp(`</${tagName}\\s*>`, "i").exec(
+          html.slice(index),
+        );
+        const rawEnd = closeMatch ? index + closeMatch.index : length;
+        recordText(index, rawEnd);
+        index = closeMatch ? rawEnd + closeMatch[0].length : length;
+      }
+    }
+
+    if (state.lastKind !== "text" || state.insertAt < 0) {
+      return html;
+    }
+    return (
+      html.slice(0, state.insertAt) + tailMarker + html.slice(state.insertAt)
+    );
   }
 
   setOptions(options: Partial<ParserOptions>): void {

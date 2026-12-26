@@ -10,6 +10,8 @@ const external = [
   "marked-cjk-friendly",
   "katex",
   "dompurify",
+  "domhandler",
+  "htmlparser2",
   "linkify-it",
   /^katex\/.*/,
 ];
@@ -77,6 +79,13 @@ export default defineConfig(({ mode }) => {
   }
 
   return {
+    // Keep package.json#browser from remapping core/ssrSanitize.ts to the
+    // browser stub during the library build; consumers' browser bundlers apply
+    // that mapping against the published dist/ files while Node/SSR loads the
+    // real dist/XMarkdown/core/ssrSanitize.js.
+    resolve: {
+      mainFields: ["module", "jsnext:main", "jsnext"],
+    },
     plugins: [
       vue(),
       dts({
