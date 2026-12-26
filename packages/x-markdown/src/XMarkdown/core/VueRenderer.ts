@@ -139,7 +139,9 @@ export class VueRenderer {
     if (!html) {
       // Fast path to the zero-node branch below: empty input always
       // sanitizes to nothing, so skip detect + sanitize + parse.
-      return h(Fragment);
+      // Pass an explicit empty children array so Vue's server renderer
+      // (`renderVNodeChildren`) does not read `.length` on `null`.
+      return h(Fragment, []);
     }
     const unclosedTags = detectUnclosedComponentTags(
       html,
@@ -164,7 +166,8 @@ export class VueRenderer {
       // not have, and would survive the end of the stream as a stray element.
       // A childless Fragment contributes no DOM (only invisible anchor text
       // nodes) and keeps the public return type a stable `VNode`.
-      return h(Fragment);
+      // Pass `[]` rather than omitting children so SSR `renderToString` works.
+      return h(Fragment, []);
     }
     if (nodes.length === 1) {
       return nodes[0];

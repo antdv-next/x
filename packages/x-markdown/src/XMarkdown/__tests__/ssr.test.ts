@@ -260,5 +260,33 @@ describe("XMarkdown in pure Node SSR", () => {
     expect(
       parser.parse("<style>p { color: red; }</style>", { injectTail: true }),
     ).toContain("<xmd-tail></xmd-tail></style>");
+    // &nbsp; / &#160; / &#xA0; are trimmed as whitespace by the browser DOM.
+    for (const blank of ["&nbsp;", "&#160;", "&#xA0;"]) {
+      const out = parser.parse(`a\n\n${blank}`, { injectTail: true });
+      expect(out).not.toContain("<xmd-tail>");
+      expect(out).toContain("<p>a</p>");
+    }
   });
+
+  it.each([
+    "",
+    "\n",
+    "  ",
+    "<!-- note -->",
+    "<script>x</script>",
+    "<iframe src='https://a.b'></iframe>",
+    "[ref]: http://a.b",
+  ])(
+    "renders cleanly without throwing when content sanitizes to empty (%j)",
+    async content => {
+      const html = await renderSSR({ content });
+      if (content === "") {
+        expect(html).not.toContain('class="x-markdown"');
+      } else {
+        expect(html).toContain('class="x-markdown"');
+      }
+      expect(html).not.toContain("<script");
+      expect(html).not.toContain("<iframe");
+    },
+  );
 });

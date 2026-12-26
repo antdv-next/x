@@ -601,8 +601,14 @@ export class Parser {
       insertAt: number;
     } = { lastKind: null, insertAt: -1 };
 
+    const HTML_WHITESPACE_ENTITY =
+      /&(?:nbsp|#0*(?:9|10|12|13|32|160)|#x0*(?:9|a|c|d|20|a0));/gi;
+
     const recordText = (start: number, end: number) => {
-      if (start < end && html.slice(start, end).trim()) {
+      if (
+        start < end &&
+        html.slice(start, end).replace(HTML_WHITESPACE_ENTITY, " ").trim()
+      ) {
         state.lastKind = "text";
         state.insertAt = end;
       }

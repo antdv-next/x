@@ -198,4 +198,18 @@ describe("XMarkdown SSR -> client DOMPurify hydration parity", () => {
     expect(serverHtml).not.toContain("javascript:");
     expect(hydratedHtml).toBe(preHydrateDomHtml);
   });
+
+  it.each([
+    "",
+    "\n",
+    "  ",
+    "<!-- note -->",
+    "<script>x</script>",
+    "[ref]: http://a.b",
+  ])("hydrates cleanly when content sanitizes to empty (%j)", async content => {
+    const { preHydrateDomHtml, hydratedHtml } = await assertCleanHydration({
+      content,
+    });
+    expect(hydratedHtml).toBe(preHydrateDomHtml);
+  });
 });
