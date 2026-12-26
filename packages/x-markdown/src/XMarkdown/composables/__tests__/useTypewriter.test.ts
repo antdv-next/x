@@ -630,6 +630,7 @@ describe("useTypewriter", () => {
       if (change === "restart") {
         tw.active.value = false;
         await nextTick();
+        tw.active.value = true;
       }
       tw.input.value = "X";
       await nextTick();
