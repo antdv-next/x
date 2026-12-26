@@ -1,4 +1,4 @@
-import DOMPurify from "dompurify";
+import DOMPurify, { type Config as DOMPurifyConfig } from "dompurify";
 import { h, Fragment, createTextVNode, type Component, type VNode } from "vue";
 
 import type { RendererOptions, ComponentProps } from "../interface";
@@ -8,6 +8,64 @@ import {
   detectUnclosedComponentTags,
   getTagInstanceId,
 } from "./detectUnclosedComponentTags";
+import { sanitizeHtmlToDomForSSR } from "./ssrSanitize";
+
+type AnyDomNode = {
+  nodeType: number;
+  name?: string;
+  tagName?: string;
+  data?: string;
+  textContent?: string | null;
+  attribs?: Record<string, string>;
+  attributes?: ArrayLike<{ name: string; value: string }>;
+  childNodes?: ArrayLike<unknown>;
+  parentNode?: unknown;
+  getAttribute?: (name: string) => string | null;
+};
+
+const TEXT_NODE = 3;
+const ELEMENT_NODE = 1;
+
+const nodeChildren = (node: AnyDomNode): AnyDomNode[] =>
+  node.childNodes ? Array.from(node.childNodes as ArrayLike<AnyDomNode>) : [];
+
+const nodeTagName = (node: AnyDomNode): string =>
+  (node.tagName || node.name || "").toLowerCase();
+
+const nodeText = (node: AnyDomNode): string =>
+  typeof node.data === "string" ? node.data : (node.textContent ?? "");
+
+const nodeAttributes = (
+  node: AnyDomNode,
+): Array<{ name: string; value: string }> => {
+  if (node.attributes) {
+    return Array.from(node.attributes, attr => ({
+      name: attr.name,
+      value: attr.value,
+    }));
+  }
+  if (node.attribs) {
+    return Object.entries(node.attribs).map(([name, value]) => ({
+      name,
+      value,
+    }));
+  }
+  return [];
+};
+
+const nodeGetAttribute = (node: AnyDomNode, name: string): string | null => {
+  if (typeof node.getAttribute === "function") {
+    const value = node.getAttribute(name);
+    if (value !== null) {
+      return value;
+    }
+  }
+  const lower = name.toLowerCase();
+  const attr = nodeAttributes(node).find(
+    item => item.name.toLowerCase() === lower,
+  );
+  return attr ? attr.value : null;
+};
 
 const DEFAULT_ANIMATION_DURATION = 200;
 const NON_WHITESPACE_REGEX = /[^\r\n\s]+/;
@@ -87,8 +145,18 @@ export class VueRenderer {
       html,
       Object.keys(this.options.components),
     );
-    const sanitized = this.sanitize(html);
-    const nodes = this.parseToVNodes(sanitized, unclosedTags);
+    const purifyConfig = this.purifyConfig();
+    const sanitizeFn = (DOMPurify as { sanitize?: unknown }).sanitize;
+    const nodes =
+      typeof sanitizeFn === "function"
+        ? this.parseToVNodes(
+            DOMPurify.sanitize(html, purifyConfig),
+            unclosedTags,
+          )
+        : this.buildVNodes(
+            sanitizeHtmlToDomForSSR(html, purifyConfig) as AnyDomNode[],
+            unclosedTags,
+          );
     if (nodes.length === 0) {
       // Matches the upstream renderer, which returns nothing for content that
       // sanitizes down to no nodes. A placeholder *element* here would make an
@@ -104,7 +172,7 @@ export class VueRenderer {
     return h(Fragment, nodes);
   }
 
-  private sanitize(html: string): string {
+  private purifyConfig(): DOMPurifyConfig {
     const allowedTags = [
       ...new Set([
         ...Object.keys(this.options.components),
@@ -142,7 +210,7 @@ export class VueRenderer {
       ]),
     ];
 
-    return DOMPurify.sanitize(html, {
+    return {
       ALLOWED_TAGS: allowedTags,
       ALLOWED_ATTR: [
         "class",
@@ -167,7 +235,7 @@ export class VueRenderer {
         "icon",
         "description",
       ],
-    });
+    };
   }
 
   private parseToVNodes(html: string, unclosedTags: Set<string>): VNode[] {
@@ -178,11 +246,21 @@ export class VueRenderer {
     // output diverge from the whole-document render.
     const container = document.createElement("div");
     container.innerHTML = `<div>${html}</div>`;
+    const contentParent = container.firstElementChild ?? container;
+    return this.buildVNodes(
+      Array.from(contentParent.childNodes) as AnyDomNode[],
+      unclosedTags,
+    );
+  }
+
+  private buildVNodes(
+    domNodes: AnyDomNode[],
+    unclosedTags: Set<string>,
+  ): VNode[] {
     const cidRef = { tagIndexes: {} as Record<string, number> };
 
     const nodes: VNode[] = [];
-    const contentParent = container.firstElementChild ?? container;
-    Array.from(contentParent.childNodes).forEach(node => {
+    domNodes.forEach(node => {
       const vnode = this.convertNode(node, unclosedTags, cidRef);
       if (vnode) {
         nodes.push(vnode);
@@ -193,16 +271,15 @@ export class VueRenderer {
   }
 
   private convertNode(
-    domNode: Node,
+    domNode: AnyDomNode,
     unclosedTags: Set<string>,
     cidRef: { tagIndexes: Record<string, number> },
   ): VNode | null {
-    if (domNode.nodeType === Node.TEXT_NODE) {
-      const text = domNode.textContent || "";
+    if (domNode.nodeType === TEXT_NODE) {
+      const text = nodeText(domNode);
+      const parent = domNode.parentNode as AnyDomNode | null | undefined;
       const parentTagName =
-        domNode.parentNode instanceof Element
-          ? domNode.parentNode.tagName.toLowerCase()
-          : "";
+        parent && parent.nodeType === ELEMENT_NODE ? nodeTagName(parent) : "";
       const isParentCustomComponent = Boolean(
         parentTagName && this.options.components[parentTagName],
       );
@@ -224,12 +301,12 @@ export class VueRenderer {
       return createTextVNode(text);
     }
 
-    if (domNode.nodeType !== Node.ELEMENT_NODE) {
+    if (domNode.nodeType !== ELEMENT_NODE) {
       return null;
     }
 
-    const element = domNode as Element;
-    const tagName = element.tagName.toLowerCase();
+    const element = domNode;
+    const tagName = nodeTagName(element);
 
     const customComponent = this.options.components[tagName];
     if (customComponent) {
@@ -241,7 +318,7 @@ export class VueRenderer {
       );
 
       const children: VNode[] = [];
-      Array.from(element.childNodes).forEach(child => {
+      nodeChildren(element).forEach(child => {
         const childVNode = this.convertNode(child, unclosedTags, cidRef);
         if (childVNode) {
           children.push(childVNode);
@@ -265,7 +342,7 @@ export class VueRenderer {
   }
 
   private convertNativeElement(
-    element: Element,
+    element: AnyDomNode,
     tagName: string,
     unclosedTags: Set<string>,
     cidRef: { tagIndexes: Record<string, number> },
@@ -273,11 +350,11 @@ export class VueRenderer {
     const children: VNode[] = [];
     const props: Record<string, unknown> = {};
 
-    Array.from(element.attributes).forEach(attr => {
+    nodeAttributes(element).forEach(attr => {
       props[attr.name] = attr.value;
     });
 
-    Array.from(element.childNodes).forEach(child => {
+    nodeChildren(element).forEach(child => {
       const childVNode = this.convertNode(child, unclosedTags, cidRef);
       if (childVNode) {
         children.push(childVNode);
@@ -288,7 +365,7 @@ export class VueRenderer {
   }
 
   private extractComponentProps(
-    element: Element,
+    element: AnyDomNode,
     tagName: string,
     unclosedTags: Set<string>,
     cidRef: { tagIndexes: Record<string, number> },
@@ -296,7 +373,7 @@ export class VueRenderer {
     const props: ComponentProps = {};
 
     // Parsed HTML attributes first.
-    Array.from(element.attributes).forEach(attr => {
+    nodeAttributes(element).forEach(attr => {
       props[attr.name] = attr.value;
     });
     const htmlClass = typeof props.class === "string" ? props.class : "";
@@ -318,14 +395,14 @@ export class VueRenderer {
     delete props.children;
 
     if (tagName === "code") {
-      const blockAttr = element.getAttribute("data-block");
+      const blockAttr = nodeGetAttribute(element, "data-block");
       props.block = blockAttr === "true";
 
-      const codeStreamStatus = element.getAttribute("data-state");
+      const codeStreamStatus = nodeGetAttribute(element, "data-state");
       props.streamStatus = codeStreamStatus === "loading" ? "loading" : "done";
 
-      const langFromData = element.getAttribute("data-lang") || "";
-      const className = element.getAttribute("class") || "";
+      const langFromData = nodeGetAttribute(element, "data-lang") || "";
+      const className = nodeGetAttribute(element, "class") || "";
       const langFromClass =
         className.match(/(?:^|\s)language-([^\s]+)/)?.[1] ??
         className.match(/(?:^|\s)lang-([^\s]+)/)?.[1] ??

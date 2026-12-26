@@ -14,9 +14,12 @@
 import { mount } from "@vue/test-utils";
 import * as acorn from "acorn";
 import * as walk from "acorn-walk";
+import DOMPurify from "dompurify";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { h } from "vue";
+import { renderToString } from "vue/server-renderer";
 
 import Latex from "../../plugins/Latex";
 import { Parser } from "../core/Parser";
@@ -266,7 +269,7 @@ describe("browser compatibility floor", () => {
     expect(problems).toEqual([]);
   });
 
-  it("renders when built-ins above the floor are missing", () => {
+  it("renders when built-ins above the floor are missing", async () => {
     const removed: Array<[object, string, PropertyDescriptor]> = [];
     const remove = (target: object, key: string) => {
       const descriptor = Object.getOwnPropertyDescriptor(target, key);
@@ -299,20 +302,29 @@ describe("browser compatibility floor", () => {
         parser.lex(content).length,
       ];
     };
-    const renderAll = () => {
+    const renderAll = async () => {
       const config = { extensions: Latex() };
+      const purify = DOMPurify as unknown as { sanitize?: unknown };
+      const originalSanitize = purify.sanitize;
+      let ssrHtml = "";
+      purify.sanitize = undefined;
+      try {
+        ssrHtml = await renderToString(h(XMarkdown, { content, config }));
+      } finally {
+        purify.sanitize = originalSanitize;
+      }
       const full = mount(XMarkdown, { props: { content, config } });
       const streamed = mount(XMarkdown, {
         props: { content: content.slice(0, 60), config, streaming: true },
       });
-      const html = [full.html(), streamed.html()];
+      const html = [full.html(), streamed.html(), ssrHtml];
       full.unmount();
       streamed.unmount();
       return html;
     };
 
     const expectedParsed = parseAll();
-    const expectedHtml = renderAll();
+    const expectedHtml = await renderAll();
     const origHasOwn = Object.hasOwn;
     let hasOwnDeleted = false;
     let actualParsed: ReturnType<typeof parseAll> | undefined;
@@ -368,7 +380,7 @@ describe("browser compatibility floor", () => {
       } catch (error) {
         guardThrew = error instanceof TypeError;
       }
-      actualHtml = renderAll();
+      actualHtml = await renderAll();
     } finally {
       for (const [target, key, descriptor] of removed) {
         Object.defineProperty(target, key, descriptor);

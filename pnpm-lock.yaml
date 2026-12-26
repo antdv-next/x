@@ -639,9 +639,15 @@ importers:
 
   packages/x-markdown:
     dependencies:
+      domhandler:
+        specifier: ^5.0.3
+        version: 5.0.3
       dompurify:
         specifier: ^3.1.0
         version: 3.3.3
+      htmlparser2:
+        specifier: ^10.1.0
+        version: 10.1.0
       katex:
         specifier: ^0.16.25
         version: 0.16.44

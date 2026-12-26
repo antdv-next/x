@@ -13,6 +13,12 @@
   ],
   "main": "./dist/index.js",
   "module": "./dist/index.js",
+  "browser": {
+    "./dist/XMarkdown/core/ssrSanitize": "./dist/XMarkdown/core/ssrSanitize.browser.js",
+    "./dist/XMarkdown/core/ssrSanitize.js": "./dist/XMarkdown/core/ssrSanitize.browser.js",
+    "./src/XMarkdown/core/ssrSanitize": "./src/XMarkdown/core/ssrSanitize.browser.ts",
+    "./src/XMarkdown/core/ssrSanitize.ts": "./src/XMarkdown/core/ssrSanitize.browser.ts"
+  },
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
@@ -34,7 +40,9 @@
     "build": "vp build --config vite.build.config.ts && vp build --config vite.build.config.ts --mode plugins && node ./scripts/copy-themes.mjs"
   },
   "dependencies": {
+    "domhandler": "^5.0.3",
     "dompurify": "^3.1.0",
+    "htmlparser2": "^10.1.0",
     "katex": "^0.16.25",
     "linkify-it": "^6.1.0",
     "marked": "18.0.10",
