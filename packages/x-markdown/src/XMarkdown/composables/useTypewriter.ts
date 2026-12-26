@@ -522,6 +522,7 @@ export function useTypewriter(
       wasEnabled = true;
       scan = initialScan();
       cursor = text.length;
+      pauseUntil = 0;
       commit(text.length);
       lastChunkAt = null;
       chunkInterval = DEFAULT_CHUNK_INTERVAL_MS;
@@ -533,6 +534,7 @@ export function useTypewriter(
       stop();
       scan = initialScan();
       cursor = text.length;
+      pauseUntil = 0;
       commit(text.length);
       lastChunkAt = null;
       chunkInterval = DEFAULT_CHUNK_INTERVAL_MS;
