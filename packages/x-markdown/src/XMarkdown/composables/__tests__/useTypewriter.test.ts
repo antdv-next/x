@@ -613,6 +613,35 @@ describe("useTypewriter", () => {
     tw.scope.stop();
   });
 
+  it.each(["replacement", "restart"])(
+    "clears the previous pause on %s",
+    async change => {
+      const config: TypewriterConfig = { pauseMs: 200, delimiters: ["."] };
+      const tw = setup({ input: "A", typewriter: config, active: true });
+      tw.input.value = "A.B";
+      await nextTick();
+      frame();
+      await nextTick();
+      expect(tw.current).toBe("A.");
+      frame();
+      await nextTick();
+      expect(tw.current).toBe("A.");
+
+      if (change === "restart") {
+        tw.active.value = false;
+        await nextTick();
+      }
+      tw.input.value = "X";
+      await nextTick();
+      tw.input.value = "XY";
+      await nextTick();
+      frame();
+      await nextTick();
+      expect(tw.current).toBe("XY");
+      tw.scope.stop();
+    },
+  );
+
   it("pauses after a delimiter in char mode when pauseMs is set", async () => {
     const config: TypewriterConfig = { pauseMs: 200, delimiters: ["."] };
     const tw = setup({ input: "", typewriter: config, active: true });
