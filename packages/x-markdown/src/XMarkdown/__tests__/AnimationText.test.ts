@@ -47,6 +47,42 @@ describe("AnimationText splitBy", () => {
     expect(spans[spans.length - 1]).toEqual(["abcde", "fgh."]);
   });
 
+  it("applies maxSentenceChars across a burst without replacing the visible span", async () => {
+    const wrapper = mount(AnimationText, {
+      props: {
+        text: "ab",
+        splitBy: "sentence",
+        maxSentenceChars: 5,
+      },
+    });
+    const first = wrapper.find("span").element;
+
+    await wrapper.setProps({ text: "abcdefghijk. Tail" });
+    await nextTick();
+
+    expect(wrapper.find("span").element).toBe(first);
+    expect(
+      wrapper.findAll("span").map(span => span.element.textContent),
+    ).toEqual(["abcde", "fghij", "k.", " Tail"]);
+  });
+
+  it("keeps code points intact at the sentence limit on initial render and replacement", async () => {
+    const wrapper = mount(AnimationText, {
+      props: {
+        text: "A😀BC",
+        splitBy: "sentence",
+        maxSentenceChars: 2,
+      },
+    });
+    const spans = () =>
+      wrapper.findAll("span").map(span => span.element.textContent);
+    expect(spans()).toEqual(["A😀", "BC"]);
+
+    await wrapper.setProps({ text: "新的内容" });
+    await nextTick();
+    expect(spans()).toEqual(["新的", "内容"]);
+  });
+
   it("splits a multi-sentence chunk without moving text that is already shown", async () => {
     const wrapper = mount(AnimationText, {
       props: { text: "Fir", splitBy: "sentence", delimiters: ["."] },
