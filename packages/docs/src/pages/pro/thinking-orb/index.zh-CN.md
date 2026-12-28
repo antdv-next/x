@@ -18,7 +18,7 @@ packageName: x-pro
 <demo src="./demo/activities.vue">七种 Activity</demo>
 <demo src="./demo/size.vue">尺寸</demo>
 <demo src="./demo/theme.vue">明暗主题与 Token</demo>
-<demo src="./demo/thought-chain.vue">替换 Thought Chain 节点图标</demo>
+<demo src="./demo/thought-chain.vue">Agent 对话中的执行状态</demo>
 <demo src="./demo/control.vue">暂停与速度</demo>
 <demo src="./demo/playground.vue">简易 Playground</demo>
 

@@ -17,7 +17,7 @@ packageName: x-pro
 <demo src="./demo/activities.vue">Seven activities</demo>
 <demo src="./demo/size.vue">Size</demo>
 <demo src="./demo/theme.vue">Light, dark and tokens</demo>
-<demo src="./demo/thought-chain.vue">Replace a Thought Chain node's icon</demo>
+<demo src="./demo/thought-chain.vue">Execution state in an Agent conversation</demo>
 <demo src="./demo/control.vue">Pause and speed</demo>
 <demo src="./demo/playground.vue">Simple playground</demo>
 
