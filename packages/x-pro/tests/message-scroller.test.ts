@@ -695,11 +695,17 @@ describe("MessageScroller", () => {
       expect(css).not.toMatch(/\)px/);
       expect(css).not.toMatch(/\)var\(/);
       // 状态类与根元素同体：必须生成 `.ant-x.ant-x-state` 复合选择器，而不是后代选择器。
-      expect(css).toContain(
-        `.ant-message-scroller.ant-message-scroller-rail-enabled ${VIEWPORT_SELECTOR}`,
+      // 右侧安全间距绑定在 `rail-enabled` 上而非 `rail-visible`，避免导轨出现/消失时视口宽度跳变。
+      expect(css).toMatch(
+        new RegExp(
+          `\\.ant-message-scroller\\.ant-message-scroller-rail-enabled ${VIEWPORT_SELECTOR.replace(".", "\\.")}\\s*\\{[^}]*padding-inline-end:`,
+        ),
       );
-      expect(css).toContain(
+      expect(css).not.toContain(
         `.ant-message-scroller.ant-message-scroller-rail-visible ${VIEWPORT_SELECTOR}`,
+      );
+      expect(css).toMatch(
+        /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.ant-message-scroller-rail\s*\{[^}]*animation:\s*none/,
       );
     } finally {
       dispose();

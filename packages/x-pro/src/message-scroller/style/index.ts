@@ -1,7 +1,7 @@
 import type { CSSObject } from "@antdv-next/cssinjs";
 import type { FullToken, GenerateStyle } from "antdv-next/theme/internal";
 
-import { unit } from "@antdv-next/cssinjs";
+import { Keyframes, unit } from "@antdv-next/cssinjs";
 
 import { genStyleHooks } from "../../theme/genStyleUtils";
 import {
@@ -34,6 +34,11 @@ interface MessageScrollerToken extends FullToken<"MessageScroller"> {
   motionDuration: string;
   motionEase: string;
 }
+
+const railEnter = new Keyframes("antMessageScrollerRailEnter", {
+  from: { opacity: 0 },
+  to: { opacity: 1 },
+});
 
 const genMessageScrollerStyle: GenerateStyle<
   MessageScrollerToken,
@@ -83,6 +88,7 @@ const genMessageScrollerStyle: GenerateStyle<
        */
       [viewportCls]: {
         position: "relative",
+        boxSizing: "border-box",
         height: "100%",
         minHeight: 0,
         overflowY: "auto",
@@ -102,12 +108,14 @@ const genMessageScrollerStyle: GenerateStyle<
       },
 
       /**
-       * 导轨开启时，视口内部收起原生滚动条并留出右侧安全间距，避免与刻度挤占同一空间。
+       * 导轨开启时，视口内部收起原生滚动条并提前预留右侧安全间距，避免与刻度挤占同一空间，
+       * 同时防止导轨从无到有（首次挂载测算溢出或内容越过视口高度）时挤压内容宽度导致布局抖动。
        *
-       * 这两个状态类与根元素同体，必须用 `&` 组成复合选择器，不能退化成后代选择器。
+       * 该状态类与根元素同体，必须用 `&` 组成复合选择器，不能退化成后代选择器。
        */
       [`&${componentCls}-rail-enabled`]: {
         [viewportCls]: {
+          paddingInlineEnd: `calc(${unit(railWidth)} + ${unit(token.paddingSM)})`,
           scrollbarWidth: "none",
           msOverflowStyle: "none",
           scrollbarGutter: "auto",
@@ -115,12 +123,6 @@ const genMessageScrollerStyle: GenerateStyle<
           "&::-webkit-scrollbar": {
             display: "none",
           },
-        },
-      },
-
-      [`&${componentCls}-rail-visible`]: {
-        [viewportCls]: {
-          paddingInlineEnd: `calc(${unit(railWidth)} + ${unit(token.paddingSM)})`,
         },
       },
 
@@ -134,6 +136,9 @@ const genMessageScrollerStyle: GenerateStyle<
         justifyContent: "center",
         alignItems: "flex-end",
         width: railWidth,
+        animationName: railEnter,
+        animationDuration: token.motionDuration,
+        animationTimingFunction: token.motionEase,
       },
 
       [`${railCls}-item`]: {
@@ -291,6 +296,10 @@ const genMessageScrollerStyle: GenerateStyle<
         },
 
       "@media (prefers-reduced-motion: reduce)": {
+        [railCls]: {
+          animation: "none",
+        },
+
         [`${railCls}-item, ${railTickCls}, ${componentCls}-preview-track, ${backToBottomCls}-button`]:
           {
             transition: "none",
