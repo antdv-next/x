@@ -433,7 +433,7 @@ describe("XMarkdown Parser (marked v18)", () => {
   it("handles many unclosed uppercase generics without quadratic backtracking", () => {
     const parser = new Parser({ protectCustomTags: true });
     const line = "const x: Array<Record<string, Promise<Response>>> = [];\n";
-    const src = `\`\`\`ts\n${line.repeat(500)}\`\`\``;
+    const src = `\`\`\`ts\n${line.repeat(6000)}\`\`\``;
 
     const start = performance.now();
     const html = parser.parse(src);
@@ -441,7 +441,7 @@ describe("XMarkdown Parser (marked v18)", () => {
 
     expect(html).toContain('data-lang="ts"');
     expect(html).toContain('data-state="done"');
-    expect(elapsed).toBeLessThan(200);
+    expect(elapsed).toBeLessThan(2000);
   });
 
   it("matches protectCustomTags placeholder replacement across mixed closed and unclosed tags", () => {

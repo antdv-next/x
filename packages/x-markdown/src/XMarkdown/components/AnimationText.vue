@@ -22,6 +22,8 @@ const chunks = shallowRef<string[]>([]);
 let previousText = "";
 let lastChunkCodePoints = 0;
 let lastChunkEndedWithDelimiter = false;
+let countersSynced = false;
+let lastDelimiterSet: Set<string> | null = null;
 
 const delimiterSet = computed(() => new Set(props.delimiters));
 
@@ -45,6 +47,12 @@ const appendBySentence = (
 
   // Only the last span can still grow. Keep its index so it won't fade in again.
   if (!resetState && next.length > 0) {
+    if (!countersSynced || lastDelimiterSet !== delimiters) {
+      const chars = Array.from(next[next.length - 1]);
+      lastChunkCodePoints = chars.length;
+      lastChunkEndedWithDelimiter =
+        chars.length > 0 && delimiters.has(chars[chars.length - 1]);
+    }
     if (
       (maxChars <= 0 || lastChunkCodePoints < maxChars) &&
       !lastChunkEndedWithDelimiter
@@ -54,8 +62,32 @@ const appendBySentence = (
     }
   }
 
+  let textToScan = newText;
+  // A surrogate pair split across two updates is one code point, not two.
+  if (
+    sentence.length > 0 &&
+    textToScan.length > 0 &&
+    sentence.charCodeAt(sentence.length - 1) >= 0xd800 &&
+    sentence.charCodeAt(sentence.length - 1) <= 0xdbff &&
+    textToScan.charCodeAt(0) >= 0xdc00 &&
+    textToScan.charCodeAt(0) <= 0xdfff
+  ) {
+    const pair = sentence[sentence.length - 1] + textToScan[0];
+    sentence += textToScan[0];
+    textToScan = textToScan.slice(1);
+    const isDelimiter = delimiters.has(pair);
+    if (isDelimiter) {
+      next.push(sentence);
+      lastChunkCodePoints = length;
+      lastChunkEndedWithDelimiter = true;
+      sentence = "";
+      length = 0;
+      endedWithDelimiter = true;
+    }
+  }
+
   // Count code points so a boundary never splits a surrogate pair.
-  for (const char of newText) {
+  for (const char of textToScan) {
     sentence += char;
     length += 1;
     const isDelimiter = delimiters.has(char);
@@ -75,6 +107,8 @@ const appendBySentence = (
     lastChunkCodePoints = length;
     lastChunkEndedWithDelimiter = endedWithDelimiter;
   }
+  countersSynced = true;
+  lastDelimiterSet = delimiters;
   return next;
 };
 
@@ -94,6 +128,7 @@ function updateChunks(nextText: string) {
     );
   } else {
     chunks.value = [...previous, delta];
+    countersSynced = false;
     if (!isAppend) {
       lastChunkCodePoints = 0;
       lastChunkEndedWithDelimiter = false;
