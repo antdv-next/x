@@ -12,13 +12,13 @@ import {
 } from "vue";
 
 import type { AnyObject } from "../_util/types";
+import type { AbstractChatProvider } from "../chat-providers";
 import type { ConversationData } from "../x-conversations";
+import type { AbstractXRequestClass } from "../x-request";
 import type { SSEOutput } from "../x-stream";
 import type { ConversationKey } from "./store";
 
 import resolveMaybeRef from "../_util/resolveMaybeRef";
-import { AbstractChatProvider } from "../chat-providers";
-import { AbstractXRequestClass } from "../x-request";
 import { ChatMessagesStore, chatMessagesStoreHelper } from "./store";
 
 export type SimpleType = string | number | boolean | object;
@@ -136,9 +136,11 @@ export default function useXChat<
   const originalConversationKey = config.conversationKey
     ? resolveMaybeRef(config.conversationKey)
     : undefined;
+  const ephemeralKey =
+    originalConversationKey === undefined ? generateConversationKey() : null;
 
   const conversationKey = ref<ConversationKey>(
-    originalConversationKey ?? generateConversationKey(),
+    originalConversationKey ?? ephemeralKey!,
   );
 
   if (config.conversationKey && isRef(config.conversationKey)) {
@@ -160,28 +162,67 @@ export default function useXChat<
   const activeStore = shallowRef<ChatMessagesStore<MessageInfo<ChatMessage>>>();
   const messages = shallowRef<MessageInfo<ChatMessage>[]>([]);
   const isDefaultMessagesRequestingRef = shallowRef(false);
+  const parsedCache = new WeakMap<
+    MessageInfo<ChatMessage>,
+    {
+      id: number | string;
+      message: ChatMessage;
+      status: MessageStatus;
+      result: MessageInfo<ParsedMessage>;
+    }
+  >();
+
   const parsedMessages = computed(() => {
     const parser = config.parser;
     const list: MessageInfo<ParsedMessage>[] = [];
 
-    messages.value.forEach(agentMsg => {
+    for (let i = 0; i < messages.value.length; i += 1) {
+      const agentMsg = messages.value[i];
       const sourceMessage = agentMsg.message as ChatMessage;
+
+      // Only cache passthrough wrappers when no `parser` is set (and `message`
+      // is not an array that could be mutated in place): a custom `parser` may
+      // read reactive state or inspect fields mutated on the message object.
+      if (!parser && !Array.isArray(sourceMessage)) {
+        const cached = parsedCache.get(agentMsg);
+        if (
+          cached &&
+          cached.id === agentMsg.id &&
+          cached.message === sourceMessage &&
+          cached.status === agentMsg.status
+        ) {
+          list.push(cached.result);
+          continue;
+        }
+
+        const parsedItem: MessageInfo<ParsedMessage> = {
+          id: agentMsg.id,
+          message: sourceMessage as unknown as ParsedMessage,
+          status: agentMsg.status,
+        };
+        parsedCache.set(agentMsg, {
+          id: agentMsg.id,
+          message: sourceMessage,
+          status: agentMsg.status,
+          result: parsedItem,
+        });
+        list.push(parsedItem);
+        continue;
+      }
+
       const rawParsedMsg = parser ? parser(sourceMessage) : sourceMessage;
       const bubbleMsgs = toArray(rawParsedMsg as ParsedMessage);
 
-      bubbleMsgs.forEach((bubbleMsg, bubbleMsgIndex) => {
-        let key = agentMsg.id;
-        if (bubbleMsgs.length > 1) {
-          key = `${key}_${bubbleMsgIndex}`;
-        }
-
+      for (let j = 0; j < bubbleMsgs.length; j += 1) {
+        const bubbleMsg = bubbleMsgs[j];
+        const key = bubbleMsgs.length > 1 ? `${agentMsg.id}_${j}` : agentMsg.id;
         list.push({
           id: key,
           message: bubbleMsg,
           status: agentMsg.status,
         });
-      });
-    });
+      }
+    }
 
     return list;
   });
@@ -255,6 +296,11 @@ export default function useXChat<
     if (unsubscribeStore) {
       unsubscribeStore();
       unsubscribeStore = null;
+    }
+    if (ephemeralKey !== null) {
+      const ephemeralStore = chatMessagesStoreHelper.get(ephemeralKey);
+      ephemeralStore?.destroy();
+      IsRequestingMap.delete(ephemeralKey);
     }
   });
 
@@ -445,6 +491,7 @@ export default function useXChat<
           updatingMsgId = msg.id;
         }
       } else {
+        let updatedMsg: MessageInfo<ChatMessage> | undefined;
         requestStore.setMessages((ori: MessageInfo<ChatMessage>[]) => {
           return ori.map((info: MessageInfo<ChatMessage>) => {
             if (info.id === updatingMsgId) {
@@ -455,19 +502,20 @@ export default function useXChat<
                 status,
                 responseHeaders,
               });
-              return {
+              updatedMsg = {
                 ...info,
                 message: transformData,
                 status,
               };
+              return updatedMsg;
             }
             return info;
           });
         });
+        if (updatedMsg) {
+          msg = updatedMsg;
+        }
       }
-      msg =
-        requestStore.getMessages().find(info => info.id === updatingMsgId) ||
-        msg;
       return msg;
     };
     activeProvider.injectRequest({

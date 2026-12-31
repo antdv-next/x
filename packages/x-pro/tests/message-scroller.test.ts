@@ -1338,4 +1338,70 @@ describe("MessageScroller", () => {
     expect(component).toHaveBeenCalledWith("AMessageScroller", MessageScroller);
     expect(component).toHaveBeenCalledWith("AXProProvider", XProProvider);
   });
+
+  it("propagates custom item field updates to preview slot and railItemSelect", async () => {
+    const dispose = installResizeObserverMock();
+
+    try {
+      const items = ref<MessageScrollerItem[]>(
+        createMessages().map(message => ({
+          id: message.id,
+          title: `Title ${message.id}`,
+          status: "loading",
+        })),
+      );
+      const onRailItemSelect = vi.fn();
+      const wrapper = mount({
+        setup() {
+          return () =>
+            h(
+              MessageScroller,
+              {
+                navigation: "rail",
+                items: items.value,
+                onRailItemSelect,
+              },
+              {
+                default: () =>
+                  createMessages().map(message =>
+                    h("div", { "data-message-id": message.id }, message.text),
+                  ),
+                preview: ({ item }: { item: MessageScrollerItem }) =>
+                  h(
+                    "span",
+                    { class: "custom-preview-status" },
+                    String(item.status),
+                  ),
+              },
+            );
+        },
+      });
+      setupOverflowingRail(wrapper);
+      await flushFrames();
+
+      await railItem(wrapper, 1).trigger("pointerenter", {
+        pointerType: "mouse",
+      });
+      await nextTick();
+      expect(wrapper.find(".custom-preview-status").text()).toBe("loading");
+
+      items.value = items.value.map(item => ({
+        ...item,
+        status: "done",
+      }));
+      await flushFrames();
+      await nextTick();
+
+      expect(wrapper.find(".custom-preview-status").text()).toBe("done");
+
+      await railItem(wrapper, 1).trigger("click");
+      await nextTick();
+      expect(onRailItemSelect).toHaveBeenLastCalledWith(
+        "message-2",
+        expect.objectContaining({ id: "message-2", status: "done" }),
+      );
+    } finally {
+      dispose();
+    }
+  });
 });

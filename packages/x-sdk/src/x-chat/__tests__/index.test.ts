@@ -403,4 +403,50 @@ describe("useXChat", () => {
 
     scope.stop();
   });
+
+  it("re-runs parser when reactive state changes or a message object is mutated in place", async () => {
+    vi.useFakeTimers();
+    try {
+      const show = ref(false);
+      const scope = effectScope();
+      const chat = scope.run(() =>
+        useXChat<{ text: string }, string>({
+          conversationKey: "reactive-parser-test",
+          parser: m => `${show.value ? "SHOW" : "HIDE"} ${m.text}`,
+        }),
+      );
+
+      expect(chat).toBeTruthy();
+      if (!chat) return;
+
+      await Promise.resolve();
+      await nextTick();
+
+      const msgObj = { text: "hi" };
+      chat.setMessages([{ id: "m1", message: msgObj, status: "local" }]);
+      await nextTick();
+      expect(chat.parsedMessages.value).toEqual([
+        { id: "m1", message: "HIDE hi", status: "local" },
+      ]);
+
+      show.value = true;
+      await nextTick();
+      expect(chat.parsedMessages.value).toEqual([
+        { id: "m1", message: "SHOW hi", status: "local" },
+      ]);
+
+      // Mutate the message object in place and re-apply through setMessages.
+      msgObj.text = "updated";
+      chat.setMessages([...chat.messages.value]);
+      vi.advanceTimersByTime(60);
+      await nextTick();
+      expect(chat.parsedMessages.value).toEqual([
+        { id: "m1", message: "SHOW updated", status: "local" },
+      ]);
+
+      scope.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

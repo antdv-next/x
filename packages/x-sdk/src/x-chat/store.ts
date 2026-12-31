@@ -200,5 +200,8 @@ export class ChatMessagesStore<T extends { id: number | string }> {
     }
     this.pendingEmit = false;
     this.listeners = [];
+    if (this.conversationKey !== undefined) {
+      chatMessagesStoreHelper.delete(this.conversationKey);
+    }
   };
 }

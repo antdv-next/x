@@ -26,12 +26,19 @@ export default function usePercent(
         mockPercent.value = 0;
         timer = setInterval(() => {
           const restPercent = 100 - mockPercent.value;
+          let progressed = false;
 
           for (const [limit, stepPtg] of STEP_BUCKETS) {
             if (mockPercent.value <= limit) {
               mockPercent.value += restPercent * stepPtg;
+              progressed = true;
               break;
             }
+          }
+
+          if (!progressed && timer) {
+            clearInterval(timer);
+            timer = null;
           }
         }, AUTO_INTERVAL);
       }

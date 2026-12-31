@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from "vue";
 
 import type { BubbleAnimationOption, BubbleProps } from "../interface";
 
@@ -71,12 +71,13 @@ export function useTyping(params: {
   onTyping?: BubbleProps["onTyping"];
   onTypingComplete?: BubbleProps["onTypingComplete"];
 }) {
-  const renderedData = ref<OutputData[]>([]);
+  const renderedData = shallowRef<OutputData[]>([]);
   const animating = ref(false);
 
   const animationCfg = computed(() => normalizeTypingOption(params.typing()));
 
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let waitingForStream = false;
   let taskId = 0;
   let renderedText = "";
 
@@ -85,6 +86,7 @@ export function useTyping(params: {
       clearTimeout(timer);
       timer = null;
     }
+    waitingForStream = false;
   };
 
   const reset = (content: string) => {
@@ -125,7 +127,9 @@ export function useTyping(params: {
     }
 
     if (renderedText === content) {
-      finish(content);
+      if (!params.streaming()) {
+        finish(content);
+      }
       return;
     }
 
@@ -150,20 +154,46 @@ export function useTyping(params: {
 
       if (!chunk) {
         if (params.streaming()) {
-          timer = setTimeout(stepOnce, nextCfg.interval);
+          // Sleep until `params.content()` or `params.streaming()` changes
+          // instead of polling `setTimeout` while waiting for network chunks.
+          timer = null;
+          waitingForStream = true;
           return;
         }
         finish(nextContent);
         return;
       }
 
+      waitingForStream = false;
       renderedText += chunk;
       const currentEntry: OutputData = {
         id: toUid(),
         text: chunk,
         done: false,
       };
-      renderedData.value = [...renderedData.value, currentEntry];
+      // Keep enough recent live chunks so none are coalesced into the static
+      // `done: true` prefix before the 1s fade-in animation completes.
+      const keepCount =
+        nextCfg.effect === "fade-in"
+          ? Math.max(16, Math.ceil(1000 / nextCfg.interval))
+          : 16;
+      const maxLiveChunks = keepCount * 2;
+      const prev = renderedData.value;
+      if (prev.length >= maxLiveChunks) {
+        // Coalesce the oldest live entries into a single static `done: true`
+        // entry while keeping the newest entries' IDs stable for active fades.
+        const cutIndex = prev.length - keepCount;
+        let merged = "";
+        for (let i = 0; i < cutIndex; i += 1) {
+          merged += prev[i]?.text ?? "";
+        }
+        const doneEntry: OutputData = prev[0]?.done
+          ? { id: prev[0].id, text: merged, done: true }
+          : { id: toUid(), text: merged, done: true };
+        renderedData.value = [doneEntry, ...prev.slice(cutIndex), currentEntry];
+      } else {
+        renderedData.value = [...prev, currentEntry];
+      }
       params.onTyping?.(renderedText, nextContent);
 
       timer = setTimeout(stepOnce, nextCfg.interval);
@@ -181,7 +211,12 @@ export function useTyping(params: {
         return;
       }
       if (content === renderedText) return;
-      if (animating.value && content.startsWith(renderedText)) return;
+      if (animating.value && content.startsWith(renderedText)) {
+        if (waitingForStream) {
+          runTyping("streaming");
+        }
+        return;
+      }
       runTyping("content");
     },
     { immediate: true },

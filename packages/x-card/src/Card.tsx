@@ -1,6 +1,6 @@
 import type { PropType } from "vue";
 
-import { defineComponent, inject, ref, watch } from "vue";
+import { defineComponent, inject, ref, shallowRef, watch } from "vue";
 
 import type { XCardCardProps } from "./interface";
 import type { XCardCommand, XCardNode } from "./runtime/types";
@@ -23,20 +23,55 @@ const XCard = defineComponent({
   setup(props) {
     const context = inject(XCardContextKey, null);
 
-    const rootNode = ref<XCardNode | null>(null);
-    const dataModel = ref<Record<string, any>>({});
+    const rootNode = shallowRef<XCardNode | null>(null);
+    const dataModel = shallowRef<Record<string, any>>({});
     const commandVersion = ref<"v0.8" | "v0.9">("v0.9");
     const activeRootId = ref("root");
     const pendingRootId = ref<string | null>(null);
     const transformer = createComponentTransformer();
+    const getById = (id: string) => transformer.getById(id);
+
+    let processedCount = 0;
+    let lastFirstCommand: XCardCommand | undefined;
+    let lastFirstCommandSerialized: string | null = null;
+    let lastCardId = props.id;
 
     watch(
-      () => context?.commandQueue.value.length || 0,
+      () =>
+        [
+          context?.commandQueue.value.length || 0,
+          context?.commandQueue.value,
+          props.id,
+        ] as const,
       () => {
         if (!context) return;
 
         const allCommands = context.commandQueue.value;
-        const cardCommands = allCommands.filter(cmdBelongsToCard(props.id));
+        const queueShrank = allCommands.length < processedCount;
+        const cardChanged = lastCardId !== props.id;
+        // Detect queue replacement when `props.id` changed, the queue shrank,
+        // or the first command differs in content (not just reference, so
+        // callers re-parsing the full JSONL prefix keep user edits in `dataModel`).
+        let firstCommandChanged = false;
+        if (
+          processedCount > 0 &&
+          allCommands.length > 0 &&
+          allCommands[0] !== lastFirstCommand
+        ) {
+          if (
+            lastFirstCommandSerialized === null &&
+            lastFirstCommand !== undefined
+          ) {
+            lastFirstCommandSerialized = JSON.stringify(lastFirstCommand);
+          }
+          if (JSON.stringify(allCommands[0]) !== lastFirstCommandSerialized) {
+            firstCommandChanged = true;
+          } else {
+            lastFirstCommand = allCommands[0];
+          }
+        }
+        const needsFullReplay =
+          cardChanged || queueShrank || firstCommandChanged;
 
         let nextRoot = rootNode.value;
         let nextDataModel = dataModel.value;
@@ -44,7 +79,24 @@ const XCard = defineComponent({
         let nextRootId = activeRootId.value;
         let nextPendingRootId = pendingRootId.value;
 
-        for (const cmd of cardCommands) {
+        if (needsFullReplay) {
+          transformer.reset();
+          nextRoot = null;
+          nextDataModel = {};
+          nextVersion = "v0.9";
+          nextRootId = "root";
+          nextPendingRootId = null;
+          processedCount = 0;
+        }
+
+        const belongs = cmdBelongsToCard(props.id);
+        let touched = needsFullReplay;
+
+        for (let i = processedCount; i < allCommands.length; i += 1) {
+          const cmd = allCommands[i];
+          if (!belongs(cmd)) continue;
+          touched = true;
+
           if ("version" in cmd && cmd.version === "v0.9") {
             nextVersion = "v0.9";
           }
@@ -108,6 +160,16 @@ const XCard = defineComponent({
           }
         }
 
+        processedCount = allCommands.length;
+        const nextFirst = allCommands[0];
+        if (nextFirst !== lastFirstCommand) {
+          lastFirstCommand = nextFirst;
+          lastFirstCommandSerialized = null;
+        }
+        lastCardId = props.id;
+
+        if (!touched) return;
+
         rootNode.value = nextRoot;
         dataModel.value = nextDataModel;
         commandVersion.value = nextVersion;
@@ -162,7 +224,7 @@ const XCard = defineComponent({
             onDataChange={handleDataChange}
             commandVersion={commandVersion.value}
             catalog={catalog}
-            getById={id => transformer.getById(id)}
+            getById={getById}
           />
         </div>
       );

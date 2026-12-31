@@ -33,23 +33,32 @@ const isValidString = (str: string) => (str ?? "").trim() !== "";
 function splitStream(streamSeparator = DEFAULT_STREAM_SEPARATOR) {
   // Buffer to store incomplete data chunks between transformations
   let buffer = "";
+  const sepLen = streamSeparator.length;
 
   return new TransformStream<string, string>({
     transform(streamChunk, controller) {
+      if (!streamChunk) return;
+      const searchStart = Math.max(0, buffer.length - sepLen + 1);
       buffer += streamChunk;
 
-      // Split the buffer based on the separator
-      const parts = buffer.split(streamSeparator);
-      // Enqueue all complete parts except for the last incomplete one
-      parts.slice(0, -1).forEach(part => {
-        // Skip empty parts
+      if (sepLen === 0) {
+        return;
+      }
+
+      let start = 0;
+      let sepIndex = buffer.indexOf(streamSeparator, searchStart);
+      while (sepIndex !== -1) {
+        const part = buffer.slice(start, sepIndex);
         if (isValidString(part)) {
           controller.enqueue(part);
         }
-      });
+        start = sepIndex + sepLen;
+        sepIndex = buffer.indexOf(streamSeparator, start);
+      }
 
-      // Save the last incomplete part back to the buffer for the next chunk
-      buffer = parts[parts.length - 1];
+      if (start > 0) {
+        buffer = buffer.slice(start);
+      }
     },
     flush(controller) {
       // If there's any remaining data in the buffer, enqueue it as the final part
@@ -100,31 +109,36 @@ function splitPart(
     transform(partChunk, controller) {
       // Split the chunk into key-value pairs using the partSeparator
       const lines = partChunk.split(partSeparator);
-      const sseEvent = lines.reduce<SSEOutput>((acc, line) => {
+      const sseEvent: SSEOutput = {};
+      let hasFields = false;
+
+      for (let i = 0; i < lines.length; i += 1) {
+        const line = lines[i];
         const separatorIndex = line.indexOf(kvSeparator);
 
         if (separatorIndex === -1) {
           console.warn(
             `The key-value separator "${kvSeparator}" is not found in the sse line: ${line} !`,
           );
-          return acc;
+          continue;
         }
 
         // Extract the key from the beginning of the line up to the separator
         const key = line.slice(0, separatorIndex).trim();
 
         // The colon is used for comment lines, skip directly
-        if (!isValidString(key)) return acc;
+        if (!isValidString(key)) continue;
 
         // Extract the value from the line after the separator
         const value = line.slice(separatorIndex + 1).trim();
 
-        return { ...acc, [key]: value };
-      }, {});
+        sseEvent[key as SSEFields] = value;
+        hasFields = true;
+      }
 
-      if (Object.keys(sseEvent).length === 0) return;
+      if (!hasFields) return;
 
-      // Reduce the key-value pairs into a single object and enqueue
+      // Enqueue the assembled SSE event object
       controller.enqueue(sseEvent);
     },
   });

@@ -4,15 +4,28 @@ export const isImageFileType = (type: string): boolean =>
   type.indexOf("image/") === 0;
 
 const MEASURE_SIZE = 200;
+const previewCache = new WeakMap<File | Blob, Promise<string>>();
 
 export function previewImage(file: File | Blob): Promise<string> {
-  return new Promise<string>(resolve => {
-    if (!file || !file.type || !isImageFileType(file.type)) {
-      resolve("");
-      return;
-    }
+  if (!file || !file.type || !isImageFileType(file.type)) {
+    return Promise.resolve("");
+  }
 
+  const cached = previewCache.get(file);
+  if (cached) {
+    return cached;
+  }
+
+  const promise = new Promise<string>(resolve => {
     const img = new Image();
+    let objectUrl: string | null = null;
+    const cleanup = () => {
+      if (objectUrl) {
+        window.URL.revokeObjectURL(objectUrl);
+        objectUrl = null;
+      }
+    };
+
     img.onload = () => {
       const { width, height } = img;
 
@@ -30,8 +43,14 @@ export function previewImage(file: File | Blob): Promise<string> {
       ctx?.drawImage(img, 0, 0, measureWidth, measureHeight);
       const dataURL = canvas.toDataURL();
       document.body.removeChild(canvas);
-      window.URL.revokeObjectURL(img.src);
+      cleanup();
       resolve(dataURL);
+    };
+
+    img.onerror = () => {
+      cleanup();
+      previewCache.delete(file);
+      resolve("");
     };
 
     img.crossOrigin = "anonymous";
@@ -40,16 +59,29 @@ export function previewImage(file: File | Blob): Promise<string> {
       const reader = new FileReader();
       reader.onload = () => {
         if (typeof reader.result === "string") img.src = reader.result;
+        else resolve("");
+      };
+      reader.onerror = () => {
+        previewCache.delete(file);
+        resolve("");
       };
       reader.readAsDataURL(file);
     } else if (file.type.startsWith("image/gif")) {
       const reader = new FileReader();
       reader.onload = () => {
-        if (reader.result) resolve(reader.result as string);
+        resolve(typeof reader.result === "string" ? reader.result : "");
+      };
+      reader.onerror = () => {
+        previewCache.delete(file);
+        resolve("");
       };
       reader.readAsDataURL(file);
     } else {
-      img.src = window.URL.createObjectURL(file);
+      objectUrl = window.URL.createObjectURL(file);
+      img.src = objectUrl;
     }
   });
+
+  previewCache.set(file, promise);
+  return promise;
 }

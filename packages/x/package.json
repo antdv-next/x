@@ -10,7 +10,6 @@
   "type": "module",
   "sideEffects": [
     "./dist/*.css",
-    "./dist/index.esm.js",
     "./dist/index.umd.js",
     "./es/antdv-next-x.esm.js"
   ],
@@ -43,7 +42,6 @@
       "types": "./dist/index.d.ts",
       "import": "./es/antdv-next-x.esm.js"
     },
-    "./dist/index.esm.js": "./dist/index.esm.js",
     "./dist/index.umd.js": "./dist/index.umd.js"
   },
   "publishConfig": {
@@ -64,9 +62,7 @@
     "@antdv-next/cssinjs": "catalog:prod",
     "@antdv-next/icons": "catalog:prod",
     "@v-c/util": "catalog:prod",
-    "@vueuse/core": "catalog:prod",
     "antdv-next": "catalog:prod",
-    "dayjs": "catalog:prod",
     "mermaid": "catalog:prod",
     "prosemirror-commands": "catalog:prod",
     "prosemirror-history": "catalog:prod",

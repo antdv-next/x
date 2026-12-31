@@ -39,6 +39,22 @@ export interface MessageScrollerRailOptions {
   threshold: Ref<number>;
 }
 
+function isSameItem(
+  current: MessageScrollerItem,
+  candidate: MessageScrollerItem,
+) {
+  if (current === candidate) return true;
+  const keys = Object.keys(current);
+  return (
+    keys.length === Object.keys(candidate).length &&
+    keys.every(
+      key =>
+        Object.prototype.hasOwnProperty.call(candidate, key) &&
+        Object.is(current[key], candidate[key]),
+    )
+  );
+}
+
 function isSameEntries(
   current: MessageScrollerRailEntry[],
   next: MessageScrollerRailEntry[],
@@ -51,7 +67,7 @@ function isSameEntries(
         candidate !== undefined &&
         entry.id === candidate.id &&
         entry.element === candidate.element &&
-        entry.item === candidate.item
+        isSameItem(entry.item, candidate.item)
       );
     })
   );
@@ -122,13 +138,20 @@ export function useMessageScrollerRail(options: MessageScrollerRailOptions) {
     );
   });
 
+  const itemsById = computed(() => {
+    const map = new Map<string, MessageScrollerItem>();
+    for (const item of items.value) {
+      map.set(String(item.id), item);
+    }
+    return map;
+  });
+
   function resolveEntryItem(
     element: HTMLElement,
     id: string,
     index: number,
   ): MessageScrollerItem {
-    const meta =
-      items.value.find(item => String(item.id) === id) ?? items.value[index];
+    const meta = itemsById.value.get(id) ?? items.value[index];
     if (meta?.title) {
       return meta;
     }

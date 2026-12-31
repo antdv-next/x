@@ -751,4 +751,33 @@ describe("Bubble", () => {
         .replace(/\s+/g, ""),
     ).toBe("放弃");
   });
+
+  it("keeps fade-in chunks live for the full 1s animation duration at small intervals", async () => {
+    vi.useFakeTimers();
+    try {
+      const text = "x".repeat(200);
+      const wrapper = mount(Bubble, {
+        props: {
+          content: text,
+          streaming: true,
+          typing: {
+            effect: "fade-in",
+            interval: 20,
+            step: 1,
+          },
+        },
+      });
+
+      await nextTick();
+      // Advance 900ms (45 ticks at 20ms): none of the chunks have finished the
+      // 1s fade-in animation yet, so none should be merged into the static prefix.
+      vi.advanceTimersByTime(900);
+      await nextTick();
+
+      const fadeChunks = wrapper.findAll(".fade-in");
+      expect(fadeChunks.length).toBeGreaterThanOrEqual(45);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
