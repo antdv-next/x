@@ -1,18 +1,5 @@
-<script setup lang="ts">
+<script lang="ts">
 import type { AnyObject } from "@v-c/util/dist/type";
-
-import {
-  LinkOutlined,
-  QuestionCircleOutlined,
-  RightOutlined,
-} from "@antdv-next/icons";
-import { theme } from "antdv-next";
-import { computed, onMounted, ref, shallowRef } from "vue";
-
-import { useLocale } from "@/composables/use-locale";
-import { useMobile } from "@/composables/use-mobile";
-
-import ColorChunk from "../color-chunk/index.vue";
 
 let cachedTokenAssetsPromise: Promise<{
   tokenMeta: AnyObject;
@@ -29,6 +16,21 @@ function loadTokenAssets() {
   }));
   return cachedTokenAssetsPromise;
 }
+</script>
+
+<script setup lang="ts">
+import {
+  LinkOutlined,
+  QuestionCircleOutlined,
+  RightOutlined,
+} from "@antdv-next/icons";
+import { theme } from "antdv-next";
+import { computed, onMounted, ref, shallowRef } from "vue";
+
+import { useLocale } from "@/composables/use-locale";
+import { useMobile } from "@/composables/use-mobile";
+
+import ColorChunk from "../color-chunk/index.vue";
 
 defineOptions({
   name: "ComponentTokenTable",

@@ -226,7 +226,7 @@ async function createIndex(targetLocale: Locale) {
       index: [
         { field: "title", tokenize: isZh ? "full" : "forward" },
         { field: "headers", tokenize: isZh ? "full" : "forward" },
-        { field: "content", tokenize: "strict" },
+        { field: "content", tokenize: isZh ? "strict" : "forward" },
       ],
       store: ["title", "description", "path", "headers", "section"],
     },

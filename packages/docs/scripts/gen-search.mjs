@@ -232,6 +232,15 @@ function parseMarkdown(content) {
   const headers = flattenHeaders(env.headers);
   const bodyText = extractText(tokens);
   const sections = extractSections(tokens, env.headers);
+  const firstSectionHeadingIndex = tokens.findIndex(token => {
+    if (token.type !== "heading_open") return false;
+    const level = getHeadingLevel(token.tag || "");
+    return level === 2 || level === 3;
+  });
+  const introText =
+    firstSectionHeadingIndex > 0
+      ? extractText(tokens.slice(0, firstSectionHeadingIndex))
+      : "";
 
   const descriptionFromFrontmatter =
     typeof frontmatter.description === "string"
@@ -247,12 +256,16 @@ function parseMarkdown(content) {
   const contentText = normalizeWhitespace(
     [bodyText, ...extraTextParts].filter(Boolean).join(" "),
   );
+  const introContent = normalizeWhitespace(
+    [introText, ...extraTextParts].filter(Boolean).join(" "),
+  );
 
   return {
     title: titleFromFrontmatter || titleFromEnv,
     headers,
     description: descriptionFromFrontmatter || makeExcerpt(bodyText, 160),
     content: contentText,
+    introContent,
     sections,
   };
 }
@@ -267,7 +280,7 @@ function buildIndex(docs, locale) {
       index: [
         { field: "title", tokenize: isZh ? "full" : "forward" },
         { field: "headers", tokenize: isZh ? "full" : "forward" },
-        { field: "content", tokenize: "strict" },
+        { field: "content", tokenize: isZh ? "strict" : "forward" },
       ],
       store: ["title", "description", "path", "headers", "section"],
     },
@@ -315,8 +328,12 @@ async function loadDocs(locale) {
       title,
       description: parsed.description,
       // When a page has H2/H3 sections, their full bodies are indexed on the
-      // section entries below; avoid duplicating the whole document body here.
-      content: parsed.sections.length > 0 ? parsed.description : parsed.content,
+      // section entries below; keep the intro prose and frontmatter metadata here
+      // without duplicating the section bodies.
+      content:
+        parsed.sections.length > 0
+          ? parsed.introContent || parsed.description
+          : parsed.content,
       headers: parsed.headers,
       path: routePath,
       section,

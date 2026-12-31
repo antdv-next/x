@@ -10,6 +10,7 @@ import { createPinia } from "pinia";
 import { createApp, defineAsyncComponent } from "vue";
 
 import App from "./App.vue";
+import Demo from "./components/doc-demo/demo.vue";
 
 dayjs.extend(customParseFormat);
 dayjs.extend(advancedFormat);
@@ -27,10 +28,7 @@ const app = createApp(App);
 app.use(createPinia());
 app.use(router);
 app.use(i18n);
-app.component(
-  "Demo",
-  defineAsyncComponent(() => import("./components/doc-demo/demo.vue")),
-);
+app.component("Demo", Demo);
 app.component(
   "ComponentOverview",
   defineAsyncComponent(

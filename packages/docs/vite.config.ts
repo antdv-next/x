@@ -89,14 +89,14 @@ function docsNavMetaPlugin() {
       return `export default ${JSON.stringify(manifest)};`;
     },
     handleHotUpdate(ctx: { file: string; server: any }) {
-      if (ctx.file.endsWith(".md") && ctx.file.startsWith(DOCS_PAGES_DIR)) {
+      const pagesDir = DOCS_PAGES_DIR.split(path.sep).join("/");
+      if (ctx.file.endsWith(".md") && ctx.file.startsWith(`${pagesDir}/`)) {
         const mod = ctx.server.moduleGraph.getModuleById(
           RESOLVED_DOCS_NAV_META_ID,
         );
-        if (mod) {
-          ctx.server.moduleGraph.invalidateModule(mod);
-          return [mod];
-        }
+        // Reload separately: returning modules here would replace the
+        // affected list and drop the edited .md page's own HMR update.
+        if (mod) void ctx.server.reloadModule(mod);
       }
       return undefined;
     },

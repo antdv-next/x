@@ -8,6 +8,8 @@ declare global {
         play: () => void;
         pause?: () => void;
         stop: () => void;
+        goToAndStop?: (value: number, isFrame?: boolean) => void;
+        totalFrames?: number;
         setSpeed: (speed: number) => void;
         addEventListener: (name: string, cb: () => void) => void;
         destroy: () => void;
@@ -104,9 +106,21 @@ async function initAnimation() {
     },
   });
   animation.setSpeed(props.speed);
-  props.onLoad?.(animation);
 
-  if (prefersReducedMotion) return;
+  if (prefersReducedMotion) {
+    const current = animation;
+    const stopAtLastFrame = () => {
+      current.goToAndStop?.(Math.max((current.totalFrames ?? 1) - 1, 0), true);
+    };
+    if ((current.totalFrames ?? 0) > 0) {
+      stopAtLastFrame();
+    } else {
+      current.addEventListener("DOMLoaded", stopAtLastFrame);
+    }
+    return;
+  }
+
+  props.onLoad?.(animation);
 
   if (typeof IntersectionObserver !== "undefined") {
     observer = new IntersectionObserver(

@@ -100,13 +100,18 @@ watchEffect(onCleanup => {
     return;
   }
 
+  contributors.value = [];
+
   const controller = new AbortController();
   onCleanup(() => controller.abort());
 
   fetch(`https://api.github.com/repos/antdv-next/x/commits?path=${path}`, {
     signal: controller.signal,
   })
-    .then(res => (res.ok ? res.json() : []))
+    .then(res => {
+      if (!res.ok) throw new Error(`GitHub API responded ${res.status}`);
+      return res.json();
+    })
     .then(data => {
       const formatted = formatContributors(data);
       contributorsCache.set(path, formatted);
