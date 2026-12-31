@@ -1,13 +1,19 @@
 <script setup lang="ts">
 import { createStyles } from "antdv-style";
+import { defineAsyncComponent } from "vue";
 
 import DocHeader from "@/layouts/docs/components/doc-header.vue";
 
-import CompIntroduction from "./components/comp-introduction.vue";
 import DesignBanner from "./components/design-banner.vue";
 import DesignGuide from "./components/design-guide.vue";
 import MainBanner from "./components/main-banner.vue";
-import SceneIntroduction from "./components/scene-introduction.vue";
+
+const SceneIntroduction = defineAsyncComponent(
+  () => import("./components/scene-introduction.vue"),
+);
+const CompIntroduction = defineAsyncComponent(
+  () => import("./components/comp-introduction.vue"),
+);
 
 const useStyles = createStyles(({ css }) => ({
   section: css`
@@ -18,7 +24,6 @@ const useStyles = createStyles(({ css }) => ({
       #16191c 100%
     );
     border-radius: 40px 40px 0 0;
-    backdrop-filter: blur(40px);
     display: flex;
     flex-direction: column;
     gap: 100px;

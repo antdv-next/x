@@ -232,6 +232,15 @@ function parseMarkdown(content) {
   const headers = flattenHeaders(env.headers);
   const bodyText = extractText(tokens);
   const sections = extractSections(tokens, env.headers);
+  const firstSectionHeadingIndex = tokens.findIndex(token => {
+    if (token.type !== "heading_open") return false;
+    const level = getHeadingLevel(token.tag || "");
+    return level === 2 || level === 3;
+  });
+  const introText =
+    firstSectionHeadingIndex > 0
+      ? extractText(tokens.slice(0, firstSectionHeadingIndex))
+      : "";
 
   const descriptionFromFrontmatter =
     typeof frontmatter.description === "string"
@@ -247,24 +256,32 @@ function parseMarkdown(content) {
   const contentText = normalizeWhitespace(
     [bodyText, ...extraTextParts].filter(Boolean).join(" "),
   );
+  const introContent = normalizeWhitespace(
+    [introText, ...extraTextParts].filter(Boolean).join(" "),
+  );
 
   return {
     title: titleFromFrontmatter || titleFromEnv,
     headers,
     description: descriptionFromFrontmatter || makeExcerpt(bodyText, 160),
     content: contentText,
+    introContent,
     sections,
   };
 }
 
 function buildIndex(docs, locale) {
+  const isZh = locale === "zh-CN";
   const index = new Document({
-    tokenize: locale === "zh-CN" ? "full" : "forward",
-    encoder: locale === "zh-CN" ? Charset.CJK : Charset.Default,
+    encoder: isZh ? Charset.CJK : Charset.Default,
     cache: 100,
     document: {
       id: "id",
-      index: ["title", "content", "headers"],
+      index: [
+        { field: "title", tokenize: isZh ? "full" : "forward" },
+        { field: "headers", tokenize: isZh ? "full" : "forward" },
+        { field: "content", tokenize: isZh ? "strict" : "forward" },
+      ],
       store: ["title", "description", "path", "headers", "section"],
     },
   });
@@ -310,7 +327,13 @@ async function loadDocs(locale) {
       id: uniqueId,
       title,
       description: parsed.description,
-      content: parsed.content,
+      // When a page has H2/H3 sections, their full bodies are indexed on the
+      // section entries below; keep the intro prose and frontmatter metadata here
+      // without duplicating the section bodies.
+      content:
+        parsed.sections.length > 0
+          ? parsed.introContent || parsed.description
+          : parsed.content,
       headers: parsed.headers,
       path: routePath,
       section,

@@ -9,3 +9,18 @@ declare module "*.vue" {
   const component: DefineComponent<{}, {}, any>;
   export default component;
 }
+
+declare module "virtual:docs-nav-meta" {
+  export interface DocsNavPageMeta {
+    title?: string;
+    subtitle?: string;
+    order?: number;
+    groupTitle?: string;
+    groupOrder?: number;
+    hidden?: boolean;
+    tag?: string;
+  }
+
+  const navMeta: Record<string, DocsNavPageMeta>;
+  export default navMeta;
+}

@@ -1,10 +1,15 @@
 import type { Component } from "vue";
 
+import { defineAsyncComponent } from "vue";
+
 import type { HomeSceneKey } from "../../constants";
 
-import AssistantScene from "./assistant-scene.vue";
 import IndependentScene from "./independent-scene.vue";
-import NestScene from "./nest-scene.vue";
+
+const AssistantScene = defineAsyncComponent(
+  () => import("./assistant-scene.vue"),
+);
+const NestScene = defineAsyncComponent(() => import("./nest-scene.vue"));
 
 export interface HomeSceneRegistryItem {
   key: HomeSceneKey;

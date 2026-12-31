@@ -7,9 +7,10 @@ import weekday from "dayjs/plugin/weekday";
 import weekOfYear from "dayjs/plugin/weekOfYear";
 import weekYear from "dayjs/plugin/weekYear";
 import { createPinia } from "pinia";
-import { createApp } from "vue";
+import { createApp, defineAsyncComponent } from "vue";
 
 import App from "./App.vue";
+import Demo from "./components/doc-demo/demo.vue";
 
 dayjs.extend(customParseFormat);
 dayjs.extend(advancedFormat);
@@ -17,11 +18,6 @@ dayjs.extend(weekOfYear);
 dayjs.extend(weekYear);
 dayjs.extend(weekday);
 dayjs.extend(localeData);
-import ComponentOverview from "./components/component-overview/index.vue";
-import DemoGroup from "./components/doc-demo/demo-group.vue";
-import Demo from "./components/doc-demo/demo.vue";
-import Installdependencies from "./components/install-dependencies/index.vue";
-import ComponentTokenTable from "./components/token/component-token-table.vue";
 import { i18n } from "./locales";
 import "./assets/styles/index.css";
 import "uno.css";
@@ -33,9 +29,23 @@ app.use(createPinia());
 app.use(router);
 app.use(i18n);
 app.component("Demo", Demo);
-app.component("DemoGroup", DemoGroup);
-app.component("ComponentOverview", ComponentOverview);
-app.component("InstallDependencies", Installdependencies);
-app.component("ComponentTokenTable", ComponentTokenTable);
+app.component(
+  "ComponentOverview",
+  defineAsyncComponent(
+    () => import("./components/component-overview/index.vue"),
+  ),
+);
+app.component(
+  "InstallDependencies",
+  defineAsyncComponent(
+    () => import("./components/install-dependencies/index.vue"),
+  ),
+);
+app.component(
+  "ComponentTokenTable",
+  defineAsyncComponent(
+    () => import("./components/token/component-token-table.vue"),
+  ),
+);
 
 app.mount("#app");
