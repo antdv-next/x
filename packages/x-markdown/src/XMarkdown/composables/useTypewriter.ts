@@ -185,6 +185,13 @@ const safeWindowStart = (text: string, from: number): number => {
  */
 export const alignToGrapheme = (text: string, length: number): number => {
   if (length <= 0 || length >= text.length) return length;
+  // Fast path: two simple Latin/ASCII characters (< U+0300, excluding CR+LF)
+  // never join into a single grapheme cluster.
+  const prev = text.charCodeAt(length - 1);
+  const next = text.charCodeAt(length);
+  if (prev < 0x0300 && prev !== 0x0d && next < 0x0300) {
+    return length;
+  }
   const seg = getSegmenter();
   if (!seg) return alignToClusterFallback(text, length);
   const start = safeWindowStart(text, length - CLUSTER_WINDOW);
@@ -536,19 +543,18 @@ export function useTypewriter(
       return;
     }
 
-    if (!text.startsWith(previous.slice(0, displayLength.value))) {
-      // Replaced rather than extended: show the new content at once.
-      stop();
-      scan = initialScan();
-      cursor = text.length;
-      pauseUntil = 0;
-      commit(text.length);
-      lastChunkAt = null;
-      chunkInterval = DEFAULT_CHUNK_INTERVAL_MS;
-      return;
-    }
-
     if (!text.startsWith(previous)) {
+      if (!text.startsWith(previous.slice(0, displayLength.value))) {
+        // Replaced rather than extended: show the new content at once.
+        stop();
+        scan = initialScan();
+        cursor = text.length;
+        pauseUntil = 0;
+        commit(text.length);
+        lastChunkAt = null;
+        chunkInterval = DEFAULT_CHUNK_INTERVAL_MS;
+        return;
+      }
       // The shown prefix survived but the not-yet-shown tail was rewritten:
       // boundaries and code state scanned over the old tail are stale.
       scan = initialScan();

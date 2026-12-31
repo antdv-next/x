@@ -429,4 +429,30 @@ describe("XMarkdown Parser (marked v18)", () => {
     expect(lastParagraph.textContent).toContain("Visible paragraph.");
     expect(lastParagraph.querySelector("xmd-tail")).not.toBeNull();
   });
+
+  it("handles many unclosed uppercase generics without quadratic backtracking", () => {
+    const parser = new Parser({ protectCustomTags: true });
+    const line = "const x: Array<Record<string, Promise<Response>>> = [];\n";
+    const src = `\`\`\`ts\n${line.repeat(6000)}\`\`\``;
+
+    const start = performance.now();
+    const html = parser.parse(src);
+    const elapsed = performance.now() - start;
+
+    expect(html).toContain('data-lang="ts"');
+    expect(html).toContain('data-state="done"');
+    expect(elapsed).toBeLessThan(2000);
+  });
+
+  it("matches protectCustomTags placeholder replacement across mixed closed and unclosed tags", () => {
+    const parser = new Parser({ protectCustomTags: true });
+    const html = parser.parse(
+      "before <Card a='1'>x</Card> mid <Open> trailing <Item>y</Item> <Unclosed>",
+    );
+
+    expect(html).toContain("CUSTOM_TAG_0");
+    expect(html).toContain("CUSTOM_TAG_1");
+    expect(html).not.toContain("CUSTOM_TAG_2");
+    expect(html).toContain("<Unclosed>");
+  });
 });

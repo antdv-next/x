@@ -1378,7 +1378,17 @@ const matchesAttrCheck = (
   return false;
 };
 
+const policyCache = new WeakMap<DOMPurifyConfig, ResolvedPolicy>();
+
 const resolvePolicy = (config: DOMPurifyConfig): ResolvedPolicy => {
+  const cacheable =
+    !(config.ALLOWED_URI_REGEXP instanceof RegExp) ||
+    !config.ALLOWED_URI_REGEXP.global;
+  if (cacheable) {
+    const cached = policyCache.get(config);
+    if (cached) return cached;
+  }
+
   const hasOwn = (obj: object, key: PropertyKey) =>
     Object.prototype.hasOwnProperty.call(obj, key);
   const keepContent = config.KEEP_CONTENT !== false;
@@ -1531,7 +1541,7 @@ const resolvePolicy = (config: DOMPurifyConfig): ResolvedPolicy => {
     ),
   };
 
-  return {
+  const policy: ResolvedPolicy = {
     allowedTags: baseTags,
     forbidTags,
     forbidContents,
@@ -1577,6 +1587,10 @@ const resolvePolicy = (config: DOMPurifyConfig): ResolvedPolicy => {
     extraAttrCheck,
     customElementHandling,
   };
+  if (cacheable) {
+    policyCache.set(config, policy);
+  }
+  return policy;
 };
 
 const isAllowedUriAttrValue = (

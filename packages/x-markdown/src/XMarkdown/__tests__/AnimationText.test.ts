@@ -124,4 +124,47 @@ describe("AnimationText splitBy", () => {
       "klmno",
     ]);
   });
+
+  it("recomputes last-chunk state when switching from chunk to sentence mode mid-stream", async () => {
+    const wrapper = mount(AnimationText, {
+      props: {
+        text: "第一句。",
+        splitBy: "chunk",
+      },
+    });
+    expect(wrapper.findAll("span").map(s => s.element.textContent)).toEqual([
+      "第一句。",
+    ]);
+
+    await wrapper.setProps({
+      splitBy: "sentence",
+      text: "第一句。第二",
+    });
+    await nextTick();
+
+    expect(wrapper.findAll("span").map(s => s.element.textContent)).toEqual([
+      "第一句。",
+      "第二",
+    ]);
+  });
+
+  it("counts a surrogate pair split across two updates as one code point", async () => {
+    const emoji = "😀";
+    const wrapper = mount(AnimationText, {
+      props: {
+        text: `A${emoji[0]}`,
+        splitBy: "sentence",
+        maxSentenceChars: 3,
+      },
+    });
+
+    await wrapper.setProps({ text: `A${emoji}` });
+    await nextTick();
+    await wrapper.setProps({ text: `A${emoji}B` });
+    await nextTick();
+
+    expect(wrapper.findAll("span").map(s => s.element.textContent)).toEqual([
+      `A${emoji}B`,
+    ]);
+  });
 });

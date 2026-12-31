@@ -1,8 +1,8 @@
 import type { Links, Token, Tokens } from "marked";
 import type { Component } from "vue";
 
-import { Marked, walkTokens } from "marked";
-import { computed, ref, watch, type Ref } from "vue";
+import { Lexer, Marked, walkTokens } from "marked";
+import { computed, ref, shallowRef, watch, type Ref } from "vue";
 
 import type {
   FenceState,
@@ -212,9 +212,26 @@ const recognize = (
   }
 };
 
-const recognizeHandlers = Object.values(tokenRecognizerMap).filter(
-  (recognizer): recognizer is Recognizer => Boolean(recognizer),
-);
+// O(1) first-character dispatch matching the exact priority order of
+// `tokenRecognizerMap`: `[` -> Link, `!` -> Image, `<` -> Html,
+// `*`/`_` -> Emphasis (precedes List on `*`), `-`/`+` -> List, `|` -> Table,
+// `` ` `` -> InlineCode.
+const TOKEN_START_BY_CHAR: Record<string, StreamCacheTokenType> = {
+  "[": TokenType.Link,
+  "!": TokenType.Image,
+  "<": TokenType.Html,
+  "*": TokenType.Emphasis,
+  _: TokenType.Emphasis,
+  "-": TokenType.List,
+  "+": TokenType.List,
+  "|": TokenType.Table,
+  "`": TokenType.InlineCode,
+};
+
+const startsWithTwoParts = (text: string, a: string, b: string): boolean =>
+  text.length >= a.length + b.length &&
+  text.startsWith(a) &&
+  (b.length === 0 || text.startsWith(b, a.length));
 
 /* ------------ Utils ------------ */
 const getInitialFenceState = (): FenceState => ({
@@ -629,11 +646,14 @@ const lineIsCodeContent = (
   codeContentLength(lex(text.slice(0, lineEnd))) >
   codeContentLength(lex(text.slice(0, lineStart)));
 
-/** Fallback lexer for the sections-blind `useStreaming` wrapper. */
-const fallbackLexer = (() => {
-  const marked = new Marked({ gfm: true });
-  return (markdown: string): readonly Token[] => marked.lexer(markdown);
-})();
+/** Fallback lexer for the sections-blind `useStreaming` wrapper (lazily instantiated). */
+let fallbackMarked: Marked | null = null;
+const fallbackLexer = (markdown: string): readonly Token[] => {
+  fallbackMarked ??= new Marked({ gfm: true });
+  const lexer = new Lexer(fallbackMarked.defaults);
+  lexer.blockTokens(markdown.replace(/\r\n|\r/g, "\n"), lexer.tokens);
+  return lexer.tokens;
+};
 
 /**
  * Called once per completed line, right after the fence state has consumed it.
@@ -737,6 +757,7 @@ const trackSectionBoundary = (
   // parsed on its own.
   if (
     componentNames.length > 0 &&
+    sectionText.includes("<") &&
     detectUnclosedComponentTags(sectionText, componentNames).size > 0
   ) {
     return;
@@ -960,7 +981,7 @@ export function useStreamingCore(
   // `output`, `sections` and `reset`.
   let streamCache: StreamCache = getInitialCache();
   const processedContent = ref("");
-  const sections = ref<string[] | null>(null);
+  const sections = shallowRef<string[] | null>(null);
 
   function handleIncompleteMarkdown(
     cache: StreamCache,
@@ -1016,10 +1037,14 @@ export function useStreamingCore(
       return "";
     }
 
-    const expectedPrefix = streamCache.completeMarkdown + streamCache.pending;
-
     // Reset cache if input doesn't continue from previous state
-    if (!text.startsWith(expectedPrefix)) {
+    if (
+      !startsWithTwoParts(
+        text,
+        streamCache.completeMarkdown,
+        streamCache.pending,
+      )
+    ) {
       streamCache = getInitialCache();
     }
 
@@ -1064,22 +1089,22 @@ export function useStreamingCore(
       }
 
       if (cache.token === TokenType.Text) {
-        for (const handler of recognizeHandlers) {
-          recognize(cache, handler.tokenType);
+        const nextToken = TOKEN_START_BY_CHAR[cache.pending[0]];
+        if (nextToken) {
+          cache.token = nextToken;
         }
       } else {
-        const currentHandler = recognizeHandlers.find(
-          handler => handler.tokenType === cache.token,
-        );
-        if (currentHandler) {
-          recognize(cache, currentHandler.tokenType);
-        }
+        recognize(cache, cache.token);
 
-        // After commit (e.g. list → Text), re-run all recognizers so pending (e.g. "`") becomes the new token (e.g. inline-code)
-        const tokenAfterRecognize = cache.token as StreamCacheTokenType;
-        if (tokenAfterRecognize === TokenType.Text) {
-          for (const handler of recognizeHandlers) {
-            recognize(cache, handler.tokenType);
+        // After commit (e.g. list → Text), re-check the remaining pending prefix
+        // so pending (e.g. "`") becomes the new token (e.g. inline-code).
+        if (
+          (cache.token as StreamCacheTokenType) === TokenType.Text &&
+          cache.pending.length > 0
+        ) {
+          const nextToken = TOKEN_START_BY_CHAR[cache.pending[0]];
+          if (nextToken) {
+            cache.token = nextToken;
           }
         }
       }
@@ -1142,7 +1167,7 @@ export function useStreamingCore(
         const continuesStream =
           !dropsCache &&
           cache.processedLength > 0 &&
-          newContent.startsWith(cache.completeMarkdown + cache.pending);
+          startsWithTwoParts(newContent, cache.completeMarkdown, cache.pending);
         if (continuesStream) {
           // The stream just ended or paused (or the caller re-rendered after
           // it did). Keep the cache — sections stay mounted and a later

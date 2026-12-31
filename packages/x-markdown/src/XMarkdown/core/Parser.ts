@@ -1,7 +1,7 @@
 import type { MarkedExtension, Token, Tokens } from "marked";
 
 import { linkifyit } from "linkify-it";
-import { Marked, Tokenizer } from "marked";
+import { Lexer, Marked, Tokenizer } from "marked";
 import markedCjkFriendly from "marked-cjk-friendly";
 
 import type { MarkedConfig, ParserOptions } from "../interface";
@@ -43,7 +43,9 @@ const codePointBefore = (text: string, end: number) => {
 };
 
 const isCjk = (codePoint?: number) =>
-  codePoint !== undefined && CJK.test(String.fromCodePoint(codePoint));
+  codePoint !== undefined &&
+  codePoint >= 0x1100 &&
+  CJK.test(String.fromCodePoint(codePoint));
 
 /** Whether a CJK character sits next to one of the token's delimiter runs. */
 const touchesCjk = (
@@ -56,12 +58,26 @@ const touchesCjk = (
   const close = /[*_~]+$/.exec(raw)?.[0].length ?? 0;
   // marked passes `prevChar` as one UTF-16 unit; recover the whole code point from `maskedSrc`.
   const start = maskedSrc.length - src.length;
-  return [
-    start > 0 ? codePointBefore(maskedSrc, start) : prevChar.codePointAt(0),
-    raw.codePointAt(open),
-    codePointBefore(raw, raw.length - close),
-    src.codePointAt(raw.length),
-  ].some(isCjk);
+  return (
+    isCjk(
+      start > 0 ? codePointBefore(maskedSrc, start) : prevChar.codePointAt(0),
+    ) ||
+    isCjk(raw.codePointAt(open)) ||
+    isCjk(codePointBefore(raw, raw.length - close)) ||
+    isCjk(src.codePointAt(raw.length))
+  );
+};
+
+const NOOP_INLINE_TOKENS = () => [];
+const probeLexers = new WeakMap<object, object>();
+const getProbeLexer = (lexer: object): object => {
+  const cached = probeLexers.get(lexer);
+  if (cached) return cached;
+  const probe = Object.create(lexer, {
+    inlineTokens: { value: NOOP_INLINE_TOKENS },
+  }) as object;
+  probeLexers.set(lexer, probe);
+  return probe;
 };
 
 const escapeReplacements: Record<string, string> = {
@@ -76,7 +92,9 @@ const CJK_WRAPPER_TRAILING_PUNCTUATION = /^[，。！？；：、]/u;
 const CJK_PUNCTUATION =
   /[\u2014\u2026\u2018\u2019\u201c\u201d\u3001-\u303f\uff01-\uff0f\uff1a-\uff20\uff3b-\uff40\uff5b-\uff65]/u;
 const ASCII_URL = /^[\x20-\x7e]+$/;
-const cjkLinkifier = linkifyit({ fuzzyLink: true, fuzzyEmail: true });
+let cjkLinkifier: ReturnType<typeof linkifyit> | null = null;
+const getCjkLinkifier = () =>
+  (cjkLinkifier ??= linkifyit({ fuzzyLink: true, fuzzyEmail: true }));
 
 export function escapeHtml(html: string): string {
   if (/[&<>"']/.test(html)) {
@@ -142,7 +160,7 @@ function trimCjkAutolinkBoundary(token: Tokens.Link): Tokens.Link {
   // `token.raw` is a prefix of the source, so matching it (rather than the
   // whole remaining inline source) is equivalent here and keeps this O(N)
   // instead of rescanning the rest of the paragraph for every url token.
-  const [match] = cjkLinkifier.match(token.raw) ?? [];
+  const [match] = getCjkLinkifier().match(token.raw) ?? [];
   if (!match || match.index !== 0 || match.lastIndex >= token.raw.length) {
     return token;
   }
@@ -174,8 +192,6 @@ export class Parser {
   private options: Required<ParserOptions>;
   private markdownInstance: Marked;
   private injectTail = false;
-  private codeBlockStates: Array<"loading" | "done"> = [];
-  private codeBlockStateIndex = 0;
 
   constructor(options: ParserOptions = {}) {
     this.options = {
@@ -252,11 +268,18 @@ export class Parser {
         prevChar = "",
       ) {
         try {
-          const lexer = this.lexer;
-          let mine: { type?: unknown; raw?: unknown } | undefined;
-          this.lexer = Object.create(lexer, {
-            inlineTokens: { value: () => [] },
-          });
+          const lexer = this.lexer as {
+            inlineTokens?: (src: string) => unknown[];
+          };
+          let mine:
+            | {
+                type?: unknown;
+                raw?: unknown;
+                text?: unknown;
+                tokens?: unknown;
+              }
+            | undefined;
+          this.lexer = getProbeLexer(lexer);
           try {
             mine = tokenize.call(this, src, maskedSrc, prevChar) as typeof mine;
           } finally {
@@ -264,6 +287,14 @@ export class Parser {
           }
           if (!mine || typeof mine.raw !== "string") return false;
           if (!touchesCjk(mine.raw, src, maskedSrc, prevChar)) return false;
+          if (
+            typeof mine.text === "string" &&
+            Array.isArray(mine.tokens) &&
+            typeof lexer.inlineTokens === "function"
+          ) {
+            mine.tokens = lexer.inlineTokens(mine.text);
+            return mine;
+          }
           return tokenize.call(this, src, maskedSrc, prevChar);
         } catch {
           return false;
@@ -331,8 +362,6 @@ export class Parser {
     bareAutolinks: WeakSet<Tokens.Link>,
   ) {
     const options = this.options;
-    const consumeCodeBlockState = (lang: string): "loading" | "done" =>
-      this.consumeCodeBlockState(lang);
     // 自定义渲染器在解析时会被绑定到 marked 内部 Renderer 实例（其 `parser`
     // 字段指向当前 marked Parser），行内 token 需通过该实例解析
     const markedParseInline = (
@@ -387,78 +416,17 @@ export class Parser {
           const lang = token.lang || "";
           const langAttr = lang ? ` data-lang="${lang}"` : "";
           const blockAttr = ' data-block="true"';
-          const state = consumeCodeBlockState(lang);
+          const inferredState: "loading" | "done" =
+            token.codeBlockStyle === "indented" ||
+            Parser.COMPLETE_FENCED_CODE.test(token.raw || "")
+              ? "done"
+              : "loading";
+          const state = options.codeBlockStatus[lang] ?? inferredState;
           const stateAttr = ` data-state="${state}"`;
           return `<pre><code class="language-${lang}"${langAttr}${blockAttr}${stateAttr}>${escapeHtml(token.text)}</code></pre>`;
         },
       },
     });
-  }
-
-  private prepareCodeBlockStates(markdown: string): void {
-    this.codeBlockStates = [];
-    this.codeBlockStateIndex = 0;
-
-    const tokens = this.markdownInstance.lexer(markdown) as unknown[];
-
-    const walkTokens = (nodes: unknown[]): void => {
-      for (const node of nodes) {
-        if (!node || typeof node !== "object") {
-          continue;
-        }
-
-        const token = node as Record<string, unknown>;
-        if (token.type === "code") {
-          const lang = typeof token.lang === "string" ? token.lang : "";
-          const codeBlockStyle =
-            typeof token.codeBlockStyle === "string"
-              ? token.codeBlockStyle
-              : "";
-          const raw = typeof token.raw === "string" ? token.raw : "";
-
-          const inferredState: "loading" | "done" =
-            codeBlockStyle === "indented" ||
-            Parser.COMPLETE_FENCED_CODE.test(raw)
-              ? "done"
-              : "loading";
-
-          this.codeBlockStates.push(
-            this.options.codeBlockStatus[lang] ?? inferredState,
-          );
-        }
-
-        const childTokens = token.tokens;
-        if (Array.isArray(childTokens)) {
-          walkTokens(childTokens);
-        }
-
-        const items = token.items;
-        if (Array.isArray(items)) {
-          for (const item of items) {
-            if (!item || typeof item !== "object") {
-              continue;
-            }
-
-            const itemTokens = (item as Record<string, unknown>).tokens;
-            if (Array.isArray(itemTokens)) {
-              walkTokens(itemTokens);
-            }
-          }
-        }
-      }
-    };
-
-    walkTokens(tokens);
-  }
-
-  private consumeCodeBlockState(lang: string): "loading" | "done" {
-    const nextState = this.codeBlockStates[this.codeBlockStateIndex];
-    this.codeBlockStateIndex += 1;
-    return nextState ?? this.getCodeBlockState(lang);
-  }
-
-  private getCodeBlockState(lang: string): "loading" | "done" {
-    return this.options.codeBlockStatus[lang] ?? this.options.streamStatus;
   }
 
   /**
@@ -473,15 +441,18 @@ export class Parser {
    * plugin's `$$` rule) come along through `markdownInstance`.
    */
   lex(markdown: string): readonly Token[] {
-    return this.markdownInstance.lexer(this.preprocess(markdown));
+    const lexer = new Lexer(this.markdownInstance.defaults);
+    lexer.blockTokens(
+      this.preprocess(markdown).replace(/\r\n|\r/g, "\n"),
+      lexer.tokens,
+    );
+    return lexer.tokens;
   }
 
   parse(markdown: string, parseOptions?: { injectTail?: boolean }): string {
     this.injectTail = parseOptions?.injectTail ?? false;
 
     const processed = this.preprocess(markdown);
-
-    this.prepareCodeBlockStates(processed);
     const html = this.markedParse(processed);
 
     if (this.injectTail) {
@@ -511,19 +482,39 @@ export class Parser {
   }
 
   private protectCustomTags(markdown: string): string {
-    const customTagPattern =
-      /<[A-Z][a-zA-Z0-9]*[^>]*>[\s\S]*?<\/[A-Z][a-zA-Z0-9]*>/g;
+    // Fast-path O(N) bailout: without an uppercase closing tag, no custom tag
+    // pair can exist. Avoids quadratic regex backtracking on unclosed generics
+    // (e.g. TypeScript `Array<Record<string, Promise<Response>>>`).
+    if (!/<\/[A-Z]/.test(markdown)) {
+      return markdown;
+    }
 
-    let result = markdown;
+    const openRe = /<[A-Z][a-zA-Z0-9]*[^>]*>/g;
+    const closeRe = /<\/[A-Z][a-zA-Z0-9]*>/g;
+
+    let result = "";
+    let lastCopied = 0;
     let placeholderIndex = 0;
 
-    result = result.replace(customTagPattern, () => {
-      const placeholder = `__CUSTOM_TAG_${placeholderIndex}__`;
-      placeholderIndex++;
-      return placeholder;
-    });
+    while (true) {
+      openRe.lastIndex = lastCopied;
+      const openMatch = openRe.exec(markdown);
+      if (!openMatch) break;
 
-    return result;
+      closeRe.lastIndex = openMatch.index + openMatch[0].length;
+      const closeMatch = closeRe.exec(markdown);
+      if (!closeMatch) break;
+
+      result +=
+        markdown.slice(lastCopied, openMatch.index) +
+        `__CUSTOM_TAG_${placeholderIndex}__`;
+      placeholderIndex++;
+      lastCopied = closeMatch.index + closeMatch[0].length;
+    }
+
+    return placeholderIndex === 0
+      ? markdown
+      : result + markdown.slice(lastCopied);
   }
 
   private escapeRawHtml(markdown: string): string {

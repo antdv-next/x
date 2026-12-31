@@ -1,7 +1,41 @@
-<script setup lang="ts">
-import type { Component, PropType, VNode } from "vue";
+<script lang="ts">
+import type { PropType, VNode } from "vue";
 
-import { computed, defineComponent, h, ref, shallowRef, watch } from "vue";
+import { defineComponent } from "vue";
+
+const VNodeRenderer = defineComponent({
+  name: "XmdVNodeRenderer",
+  props: {
+    node: {
+      type: Object as PropType<VNode>,
+      required: true,
+    },
+  },
+  setup(props) {
+    return () => props.node;
+  },
+});
+
+const areShallowRecordEqual = (
+  a: Record<string, unknown>,
+  b: Record<string, unknown>,
+): boolean => {
+  if (a === b) return true;
+  const aKeys = Object.keys(a);
+  const bKeys = Object.keys(b);
+  if (aKeys.length !== bKeys.length) return false;
+  for (let i = 0; i < aKeys.length; i++) {
+    const key = aKeys[i];
+    if (a[key] !== b[key]) return false;
+  }
+  return true;
+};
+</script>
+
+<script setup lang="ts">
+import type { Component } from "vue";
+
+import { computed, h, ref, shallowRef, watch } from "vue";
 
 import type { XMarkdownProps } from "./interface";
 
@@ -114,39 +148,34 @@ const TailBridge = defineComponent({
   name: "XmdTailBridge",
   setup() {
     return () =>
-      h(tailComponent.value || TailIndicator, { content: tailContent.value });
+      h(tailComponent.value || TailIndicator, {
+        content: tailContent.value ?? undefined,
+      });
   },
 });
 
+// Keep `"xmd-tail": TailBridge` registered unconditionally (unless the caller
+// explicitly provides a custom `"xmd-tail"` component while tail is off):
+// toggling `showTail` on stream start/end then leaves `mergedComponents`
+// unchanged instead of bumping `optionsVersion` and re-rendering all completed
+// incremental sections. `<xmd-tail>` itself is only emitted when `injectTail`
+// is true (already scoped to the last section).
 const mergedComponents = computed<Record<string, Component>>(() => {
-  const baseComponents = { ...props.components };
-
-  if (!showTail.value || !tailContent.value) {
-    return baseComponents;
+  const baseComponents = props.components;
+  if (baseComponents?.["xmd-tail"] && !showTail.value) {
+    return { ...baseComponents };
   }
-
   return {
     ...baseComponents,
     "xmd-tail": TailBridge,
   };
 });
 
-const VNodeRenderer = defineComponent({
-  name: "XmdVNodeRenderer",
-  props: {
-    node: {
-      type: Object as PropType<VNode>,
-      required: true,
-    },
-  },
-  setup(props) {
-    return () => props.node;
-  },
-});
+let lastSyncedComponents: Record<string, Component> = mergedComponents.value;
 
 const renderer = shallowRef(
   new VueRenderer({
-    components: mergedComponents.value,
+    components: lastSyncedComponents,
     componentsProps: props.componentsProps,
     enableAnimation: domAnimation.value,
     animateInsideComponents:
@@ -209,27 +238,16 @@ watch(
   { deep: true },
 );
 
-watch(
-  () => props.components,
-  newComponents => {
-    parser.value.setOptions({
-      components: newComponents,
-    });
-    bumpOptionsVersion();
-  },
-  { deep: true },
-);
-
-watch(
-  mergedComponents,
-  newComponents => {
-    renderer.value.setOptions({
-      components: newComponents,
-    });
-    bumpOptionsVersion();
-  },
-  { deep: true },
-);
+watch(mergedComponents, newComponents => {
+  if (areShallowRecordEqual(lastSyncedComponents, newComponents)) {
+    return;
+  }
+  lastSyncedComponents = newComponents;
+  renderer.value.setOptions({
+    components: newComponents,
+  });
+  bumpOptionsVersion();
+});
 
 watch(
   () => props.componentsProps,
