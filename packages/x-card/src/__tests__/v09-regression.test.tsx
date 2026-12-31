@@ -200,4 +200,106 @@ describe("XCard v0.9 regression", () => {
       }),
     );
   });
+
+  it("preserves user dataModel edits when freshly parsed copies of the same commands are appended", async () => {
+    const EditableInput = defineComponent({
+      name: "EditableInput",
+      props: {
+        value: {
+          type: String,
+          default: "",
+        },
+        onDataChange: {
+          type: Function,
+          default: undefined,
+        },
+      },
+      setup(props) {
+        return () => (
+          <div>
+            <span class="xcard-input-value">{props.value}</span>
+            <button
+              class="xcard-type-btn"
+              onClick={() => props.onDataChange?.("/form/name", "typed")}
+            >
+              Type
+            </button>
+          </div>
+        );
+      },
+    });
+
+    const baseCommands = [
+      {
+        version: "v0.9",
+        createSurface: { surfaceId: "v09-c" },
+      },
+      {
+        version: "v0.9",
+        updateComponents: {
+          surfaceId: "v09-c",
+          components: [
+            {
+              id: "root",
+              component: "Panel",
+              children: ["nameInput", "note"],
+            },
+            {
+              id: "nameInput",
+              component: "EditableInput",
+              value: { path: "/form/name" },
+            },
+            {
+              id: "note",
+              component: "Text",
+              text: { path: "/note" },
+            },
+          ],
+        },
+      },
+      {
+        version: "v0.9",
+        updateDataModel: {
+          surfaceId: "v09-c",
+          path: "/form/name",
+          value: "initial",
+        },
+      },
+    ];
+
+    const wrapper = mount(XCardBox, {
+      props: {
+        commands: JSON.parse(JSON.stringify(baseCommands)),
+        components: { Panel, Text, EditableInput },
+      },
+      slots: {
+        default: () => <XCardCard id="v09-c" />,
+      },
+    });
+    await nextTick();
+    expect(wrapper.find(".xcard-input-value").text()).toBe("initial");
+
+    // Simulate user editing `/form/name` to "typed".
+    await wrapper.find(".xcard-type-btn").trigger("click");
+    await nextTick();
+    expect(wrapper.find(".xcard-input-value").text()).toBe("typed");
+
+    // Pass freshly parsed copies of the same prefix plus one new command.
+    const nextCommands = [
+      ...JSON.parse(JSON.stringify(baseCommands)),
+      {
+        version: "v0.9",
+        updateDataModel: {
+          surfaceId: "v09-c",
+          path: "/note",
+          value: "appended",
+        },
+      },
+    ];
+    await wrapper.setProps({ commands: nextCommands });
+    await nextTick();
+
+    expect(wrapper.find(".xcard-input-value").text()).toBe("typed");
+    expect(wrapper.text()).toContain("appended");
+  });
 });

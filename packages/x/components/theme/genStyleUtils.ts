@@ -20,15 +20,16 @@ export const { genStyleHooks, genComponentStyleHook, genSubStyleComponent } =
       });
     },
     useToken: () => {
-      const [theme, realToken, hashId, token, cssVar, zeroRuntime] =
-        useInternalToken();
+      // Do not forward `zeroRuntime`: `antdv-next/dist/antd.css` only includes
+      // antdv-next styles, so skipping runtime registration here would leave
+      // `@antdv-next/x` components unstyled whenever a host enables `zeroRuntime`.
+      const [theme, realToken, hashId, token, cssVar] = useInternalToken();
       return {
         theme,
         realToken,
         hashId,
         token,
         cssVar: computed(() => cssVar?.value ?? {}),
-        zeroRuntime,
       };
     },
     useCSP: () => {

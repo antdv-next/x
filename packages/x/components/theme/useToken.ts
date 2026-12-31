@@ -32,9 +32,8 @@ export function useInternalToken(): [
   hashId: Ref<string>,
   token: Ref<GlobalToken>,
   cssVar: Ref<DesignTokenProviderProps["cssVar"]>,
-  zeroRuntime: Ref<boolean>,
 ] {
-  const [theme, realToken, hashId, token, cssVar, zeroRuntime] = useAntdToken();
+  const [theme, realToken, hashId, token, cssVar] = useAntdToken();
 
   return [
     theme as unknown as Ref<Theme<SeedToken, AliasToken>>,
@@ -42,7 +41,6 @@ export function useInternalToken(): [
     hashId,
     token as unknown as Ref<GlobalToken>,
     cssVar as Ref<DesignTokenProviderProps["cssVar"]>,
-    zeroRuntime,
   ];
 }
 

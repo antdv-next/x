@@ -80,7 +80,6 @@ export function useTyping(params: {
   let waitingForStream = false;
   let taskId = 0;
   let renderedText = "";
-  let donePrefix = "";
 
   const stop = () => {
     if (timer) {
@@ -94,7 +93,6 @@ export function useTyping(params: {
     stop();
     taskId += 1;
     renderedText = content;
-    donePrefix = content;
     animating.value = false;
     renderedData.value = content
       ? [{ id: toUid(), text: content, done: true }]
@@ -105,7 +103,6 @@ export function useTyping(params: {
     stop();
     taskId += 1;
     renderedText = content;
-    donePrefix = content;
     renderedData.value = content
       ? [{ id: toUid(), text: content, done: true }]
       : [];
@@ -124,7 +121,6 @@ export function useTyping(params: {
     if (reason === "content") {
       const prefix = cfg.keepPrefix ? getLcp(content, renderedText) : "";
       renderedText = prefix;
-      donePrefix = prefix;
       renderedData.value = prefix
         ? [{ id: toUid(), text: prefix, done: true }]
         : [];
@@ -140,11 +136,6 @@ export function useTyping(params: {
     stop();
     animating.value = true;
     const currentTask = ++taskId;
-
-    // Keep at most this many active fade-in chunks; older chunks have already
-    // finished fading in and can be coalesced into the single `done: true`
-    // prefix so long streaming responses stay O(1) in DOM nodes and array copies.
-    const MAX_LIVE_CHUNKS = 32;
 
     const stepOnce = () => {
       if (currentTask !== taskId) return;
@@ -180,20 +171,25 @@ export function useTyping(params: {
         text: chunk,
         done: false,
       };
+      // Keep enough recent live chunks so none are coalesced into the static
+      // `done: true` prefix before the 1s fade-in animation completes.
+      const keepCount =
+        nextCfg.effect === "fade-in"
+          ? Math.max(16, Math.ceil(1000 / nextCfg.interval))
+          : 16;
+      const maxLiveChunks = keepCount * 2;
       const prev = renderedData.value;
-      if (prev.length >= MAX_LIVE_CHUNKS) {
+      if (prev.length >= maxLiveChunks) {
         // Coalesce the oldest live entries into a single static `done: true`
         // entry while keeping the newest entries' IDs stable for active fades.
-        const keepCount = MAX_LIVE_CHUNKS >> 1;
         const cutIndex = prev.length - keepCount;
         let merged = "";
         for (let i = 0; i < cutIndex; i += 1) {
           merged += prev[i]?.text ?? "";
         }
-        donePrefix = merged;
         const doneEntry: OutputData = prev[0]?.done
-          ? { id: prev[0].id, text: donePrefix, done: true }
-          : { id: toUid(), text: donePrefix, done: true };
+          ? { id: prev[0].id, text: merged, done: true }
+          : { id: toUid(), text: merged, done: true };
         renderedData.value = [doneEntry, ...prev.slice(cutIndex), currentEntry];
       } else {
         renderedData.value = [...prev, currentEntry];

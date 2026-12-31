@@ -32,7 +32,8 @@ const XCard = defineComponent({
     const getById = (id: string) => transformer.getById(id);
 
     let processedCount = 0;
-    let lastQueueRef: XCardCommand[] | null = null;
+    let lastFirstCommand: XCardCommand | undefined;
+    let lastFirstCommandSerialized: string | null = null;
     let lastCardId = props.id;
 
     watch(
@@ -48,15 +49,29 @@ const XCard = defineComponent({
         const allCommands = context.commandQueue.value;
         const queueShrank = allCommands.length < processedCount;
         const cardChanged = lastCardId !== props.id;
-        // Detect queue replacement when a new shorter/different array was passed
-        // that doesn't share the prefix, or when `props.id` changed.
+        // Detect queue replacement when `props.id` changed, the queue shrank,
+        // or the first command differs in content (not just reference, so
+        // callers re-parsing the full JSONL prefix keep user edits in `dataModel`).
+        let firstCommandChanged = false;
+        if (
+          processedCount > 0 &&
+          allCommands.length > 0 &&
+          allCommands[0] !== lastFirstCommand
+        ) {
+          if (
+            lastFirstCommandSerialized === null &&
+            lastFirstCommand !== undefined
+          ) {
+            lastFirstCommandSerialized = JSON.stringify(lastFirstCommand);
+          }
+          if (JSON.stringify(allCommands[0]) !== lastFirstCommandSerialized) {
+            firstCommandChanged = true;
+          } else {
+            lastFirstCommand = allCommands[0];
+          }
+        }
         const needsFullReplay =
-          cardChanged ||
-          queueShrank ||
-          (lastQueueRef !== null &&
-            lastQueueRef !== allCommands &&
-            processedCount > 0 &&
-            allCommands[0] !== lastQueueRef[0]);
+          cardChanged || queueShrank || firstCommandChanged;
 
         let nextRoot = rootNode.value;
         let nextDataModel = dataModel.value;
@@ -146,7 +161,11 @@ const XCard = defineComponent({
         }
 
         processedCount = allCommands.length;
-        lastQueueRef = allCommands;
+        const nextFirst = allCommands[0];
+        if (nextFirst !== lastFirstCommand) {
+          lastFirstCommand = nextFirst;
+          lastFirstCommandSerialized = null;
+        }
         lastCardId = props.id;
 
         if (!touched) return;

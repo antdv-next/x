@@ -168,8 +168,7 @@ export default function useXChat<
       id: number | string;
       message: ChatMessage;
       status: MessageStatus;
-      parser: ParserFn<ChatMessage, ParsedMessage> | undefined;
-      result: MessageInfo<ParsedMessage>[];
+      result: MessageInfo<ParsedMessage>;
     }
   >();
 
@@ -179,44 +178,50 @@ export default function useXChat<
 
     for (let i = 0; i < messages.value.length; i += 1) {
       const agentMsg = messages.value[i];
-      const cached = parsedCache.get(agentMsg);
-      if (
-        cached &&
-        cached.id === agentMsg.id &&
-        cached.message === agentMsg.message &&
-        cached.status === agentMsg.status &&
-        cached.parser === parser
-      ) {
-        for (let j = 0; j < cached.result.length; j += 1) {
-          list.push(cached.result[j]);
+      const sourceMessage = agentMsg.message as ChatMessage;
+
+      // Only cache passthrough wrappers when no `parser` is set (and `message`
+      // is not an array that could be mutated in place): a custom `parser` may
+      // read reactive state or inspect fields mutated on the message object.
+      if (!parser && !Array.isArray(sourceMessage)) {
+        const cached = parsedCache.get(agentMsg);
+        if (
+          cached &&
+          cached.id === agentMsg.id &&
+          cached.message === sourceMessage &&
+          cached.status === agentMsg.status
+        ) {
+          list.push(cached.result);
+          continue;
         }
+
+        const parsedItem: MessageInfo<ParsedMessage> = {
+          id: agentMsg.id,
+          message: sourceMessage as unknown as ParsedMessage,
+          status: agentMsg.status,
+        };
+        parsedCache.set(agentMsg, {
+          id: agentMsg.id,
+          message: sourceMessage,
+          status: agentMsg.status,
+          result: parsedItem,
+        });
+        list.push(parsedItem);
         continue;
       }
 
-      const sourceMessage = agentMsg.message as ChatMessage;
       const rawParsedMsg = parser ? parser(sourceMessage) : sourceMessage;
       const bubbleMsgs = toArray(rawParsedMsg as ParsedMessage);
-      const itemResult: MessageInfo<ParsedMessage>[] = [];
 
       for (let j = 0; j < bubbleMsgs.length; j += 1) {
         const bubbleMsg = bubbleMsgs[j];
         const key = bubbleMsgs.length > 1 ? `${agentMsg.id}_${j}` : agentMsg.id;
-        const parsedItem: MessageInfo<ParsedMessage> = {
+        list.push({
           id: key,
           message: bubbleMsg,
           status: agentMsg.status,
-        };
-        itemResult.push(parsedItem);
-        list.push(parsedItem);
+        });
       }
-
-      parsedCache.set(agentMsg, {
-        id: agentMsg.id,
-        message: agentMsg.message,
-        status: agentMsg.status,
-        parser,
-        result: itemResult,
-      });
     }
 
     return list;

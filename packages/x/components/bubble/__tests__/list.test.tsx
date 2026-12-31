@@ -537,4 +537,87 @@ describe("Bubble.List", () => {
     expect(wrapper.find(".antd-bubble-list").exists()).toBe(true);
     expect(wrapper.findAll(".antd-bubble")).toHaveLength(0);
   });
+
+  it("tracks scroll lock position when autoScroll turns on at runtime", async () => {
+    const origIntersectionObserver = globalThis.IntersectionObserver;
+    const origResizeObserver = globalThis.ResizeObserver;
+    let intersectionCb: ((entries: any[]) => void) | undefined;
+    let resizeCb: (() => void) | undefined;
+
+    class MockIntersectionObserver {
+      constructor(cb: (entries: any[]) => void) {
+        intersectionCb = cb;
+      }
+      observe() {}
+      disconnect() {}
+    }
+
+    class MockResizeObserver {
+      constructor(cb: () => void) {
+        resizeCb = cb;
+      }
+      observe() {}
+      disconnect() {}
+    }
+
+    globalThis.IntersectionObserver = MockIntersectionObserver as any;
+    globalThis.ResizeObserver = MockResizeObserver as any;
+
+    let reverse = false;
+    const getComputedStyleSpy = vi
+      .spyOn(window, "getComputedStyle")
+      .mockImplementation(
+        () => ({ flexDirection: reverse ? "column-reverse" : "column" }) as any,
+      );
+
+    try {
+      const wrapper = mount(BubbleList, {
+        props: {
+          items: mockItems,
+          autoScroll: false,
+        },
+      });
+      await nextTick();
+
+      const scrollBox = wrapper.find(".antd-bubble-list-scroll-box")
+        .element as HTMLDivElement;
+
+      let currentScrollHeight = 1000;
+      let currentScrollTop = 0;
+      Object.defineProperty(scrollBox, "scrollHeight", {
+        configurable: true,
+        get: () => currentScrollHeight,
+      });
+      Object.defineProperty(scrollBox, "scrollTop", {
+        configurable: true,
+        get: () => currentScrollTop,
+        set: (val: number) => {
+          currentScrollTop = val;
+        },
+      });
+
+      // Turn autoScroll on at runtime without resizing the content first.
+      reverse = true;
+      await wrapper.setProps({ autoScroll: true });
+      await nextTick();
+
+      // User scrolls up to -200 (away from bottom sentinel).
+      intersectionCb?.([{ isIntersecting: false }]);
+      currentScrollTop = -200;
+      scrollBox.dispatchEvent(new Event("scroll"));
+
+      // Clear the 50ms scrolling debounce window before content grows.
+      await new Promise(resolve => setTimeout(resolve, 70));
+
+      // Content grows by 100px: locked position should shift from -200 to -300.
+      currentScrollHeight = 1100;
+      resizeCb?.();
+
+      expect(currentScrollTop).toBe(-300);
+    } finally {
+      getComputedStyleSpy.mockRestore();
+      globalThis.IntersectionObserver = origIntersectionObserver;
+      globalThis.ResizeObserver = origResizeObserver;
+    }
+  });
 });

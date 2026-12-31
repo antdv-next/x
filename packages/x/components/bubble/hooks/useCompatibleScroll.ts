@@ -18,15 +18,9 @@ export function useCompatibleScroll(
   let scrolling: ReturnType<typeof setTimeout> | undefined;
   let callOnScrollNotNative = false;
   let isScrollToBottom = false;
-  let cachedReverse = false;
   let intersectionObserver: IntersectionObserver | undefined;
   let resizeObserver: ResizeObserver | undefined;
   let boundScrollDom: HTMLElement | undefined;
-
-  const refreshReverse = (scrollDom: HTMLElement) => {
-    cachedReverse = isReverse(scrollDom);
-    return cachedReverse;
-  };
 
   const clearTimer = () => {
     if (!scrolling) return;
@@ -55,7 +49,7 @@ export function useCompatibleScroll(
     const scrollDom = scrollDomRef.value;
     const target = event.target as HTMLElement;
     if (!scrollDom || target !== scrollDom) return;
-    if (!cachedReverse) return;
+    if (!isReverse(scrollDom)) return;
 
     lockedScrollBottomPos = target.scrollHeight + target.scrollTop;
 
@@ -119,7 +113,7 @@ export function useCompatibleScroll(
         resizeObserver = new ResizeObserver(() => {
           const currentScrollDom = scrollDomRef.value;
           if (!currentScrollDom) return;
-          const reverse = refreshReverse(currentScrollDom);
+          const reverse = isReverse(currentScrollDom);
 
           if (scrolling) {
             if (isScrollToBottom) {
@@ -140,7 +134,6 @@ export function useCompatibleScroll(
         resizeObserver.observe(contentDom);
       }
 
-      refreshReverse(scrollDom);
       scrollDom.addEventListener("scroll", handleScroll, {
         capture: true,
         passive: true,

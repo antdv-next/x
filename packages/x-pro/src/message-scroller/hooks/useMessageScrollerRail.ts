@@ -44,11 +44,14 @@ function isSameItem(
   candidate: MessageScrollerItem,
 ) {
   if (current === candidate) return true;
+  const keys = Object.keys(current);
   return (
-    current.id === candidate.id &&
-    current.title === candidate.title &&
-    current.description === candidate.description &&
-    current.role === candidate.role
+    keys.length === Object.keys(candidate).length &&
+    keys.every(
+      key =>
+        Object.prototype.hasOwnProperty.call(candidate, key) &&
+        Object.is(current[key], candidate[key]),
+    )
   );
 }
 

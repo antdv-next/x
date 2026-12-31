@@ -280,8 +280,9 @@ export class XRequestClass<
       throw new Error("The baseURL is not valid!");
     }
 
-    this.abortController = new AbortController();
-    const { signal } = this.abortController;
+    const controller = new AbortController();
+    this.abortController = controller;
+    const { signal } = controller;
     this.isTimeout = false;
     this.isStreamTimeout = false;
     const {
@@ -339,13 +340,16 @@ export class XRequestClass<
       middlewares,
     };
 
+    let timeoutTimer: ReturnType<typeof setTimeout> | undefined;
     if (timeout && timeout > 0) {
-      this.timeoutHandler = setTimeout(() => {
+      timeoutTimer = setTimeout(() => {
+        if (this.abortController !== controller) return;
         this.isTimeout = true;
         this.finishRequest();
-        this.abortController.abort();
+        controller.abort(new DOMException("Request timed out", "TimeoutError"));
         callbacks?.onError?.(new Error("TimeoutError"));
       }, timeout);
+      this.timeoutHandler = timeoutTimer;
     }
 
     this.startRequest();
@@ -354,9 +358,9 @@ export class XRequestClass<
       ...requestInit,
     })
       .then(async response => {
-        clearTimeout(this.timeoutHandler);
+        clearTimeout(timeoutTimer);
 
-        if (this.isTimeout) {
+        if (signal.reason?.name === "TimeoutError") {
           void response.body?.cancel?.();
           return;
         }
@@ -369,6 +373,7 @@ export class XRequestClass<
           }
           await this.customResponseHandler<Output, ChatMessage>(
             response,
+            controller,
             callbacks,
             transformer,
             streamTimeout,
@@ -384,6 +389,7 @@ export class XRequestClass<
           case "text/event-stream":
             await this.sseResponseHandler<Output, ChatMessage>(
               response,
+              controller,
               callbacks,
               streamTimeout,
               streamSeparator,
@@ -405,9 +411,14 @@ export class XRequestClass<
         }
       })
       .catch(error => {
-        clearTimeout(this.timeoutHandler);
-        clearTimeout(this.streamTimeoutHandler);
-        this.finishRequest();
+        clearTimeout(timeoutTimer);
+        if (signal.reason?.name === "TimeoutError") {
+          return;
+        }
+        if (this.abortController === controller) {
+          clearTimeout(this.streamTimeoutHandler);
+          this.finishRequest();
+        }
         if (this.isTimeout || this.isStreamTimeout) {
           return;
         }
@@ -455,6 +466,7 @@ export class XRequestClass<
     ChatMessage extends SimpleType = any,
   >(
     response: Response,
+    controller: AbortController,
     callbacks?: XRequestCallbacks<Output, ChatMessage>,
     transformStream?: XStreamOptions<Output>["transformStream"],
     streamTimeout?: number,
@@ -472,6 +484,7 @@ export class XRequestClass<
     await this.processStream<Output, ChatMessage>(
       stream,
       response,
+      controller,
       callbacks,
       streamTimeout,
     );
@@ -482,6 +495,7 @@ export class XRequestClass<
     ChatMessage extends SimpleType = string,
   >(
     response: Response,
+    controller: AbortController,
     callbacks?: XRequestCallbacks<Output, ChatMessage>,
     streamTimeout?: number,
     streamSeparator?: string,
@@ -497,6 +511,7 @@ export class XRequestClass<
     await this.processStream<Output, ChatMessage>(
       stream,
       response,
+      controller,
       callbacks,
       streamTimeout,
     );
@@ -505,19 +520,26 @@ export class XRequestClass<
   private async processStream<Output, ChatMessage extends SimpleType = string>(
     stream: XReadableStream<Output>,
     response: Response,
+    controller: AbortController,
     callbacks?: XRequestCallbacks<Output, ChatMessage>,
     streamTimeout?: number,
   ) {
     const chunks: Output[] = [];
     const iterator = stream[Symbol.asyncIterator]();
     let result: IteratorResult<Output, any>;
+    let streamTimer: ReturnType<typeof setTimeout> | undefined;
+    let isStreamTimedOut = false;
     try {
       do {
         if (streamTimeout) {
-          this.streamTimeoutHandler = setTimeout(() => {
+          streamTimer = setTimeout(() => {
+            if (this.abortController !== controller) return;
+            isStreamTimedOut = true;
             this.isStreamTimeout = true;
             this.finishRequest();
-            this.abortController.abort();
+            controller.abort(
+              new DOMException("Stream timed out", "TimeoutError"),
+            );
             void iterator.return?.(undefined);
             callbacks?.onError?.(
               new Error("StreamTimeoutError"),
@@ -525,11 +547,15 @@ export class XRequestClass<
               response.headers,
             );
           }, streamTimeout);
+          this.streamTimeoutHandler = streamTimer;
         }
 
         result = await iterator.next();
-        clearTimeout(this.streamTimeoutHandler);
-        if (this.isStreamTimeout) {
+        clearTimeout(streamTimer);
+        if (
+          isStreamTimedOut ||
+          controller.signal.reason?.name === "TimeoutError"
+        ) {
           break;
         }
 
@@ -542,16 +568,23 @@ export class XRequestClass<
         }
       } while (!result.done);
     } finally {
-      clearTimeout(this.streamTimeoutHandler);
-      if (this.isStreamTimeout) {
+      clearTimeout(streamTimer);
+      if (
+        isStreamTimedOut ||
+        controller.signal.reason?.name === "TimeoutError"
+      ) {
         await iterator.return?.(undefined).catch(() => {});
       }
     }
-    if (this.isStreamTimeout) {
-      this.finishRequest();
+    if (isStreamTimedOut || controller.signal.reason?.name === "TimeoutError") {
+      if (this.abortController === controller) {
+        this.finishRequest();
+      }
       return;
     }
-    this.finishRequest();
+    if (this.abortController === controller) {
+      this.finishRequest();
+    }
     callbacks?.onSuccess?.(chunks, response.headers);
   }
 
