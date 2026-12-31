@@ -20,13 +20,15 @@ export const { genStyleHooks, genComponentStyleHook, genSubStyleComponent } =
       });
     },
     useToken: () => {
-      const [theme, realToken, hashId, token, cssVar] = useInternalToken();
+      const [theme, realToken, hashId, token, cssVar, zeroRuntime] =
+        useInternalToken();
       return {
         theme,
         realToken,
         hashId,
         token,
         cssVar: computed(() => cssVar?.value ?? {}),
+        zeroRuntime,
       };
     },
     useCSP: () => {

@@ -267,6 +267,7 @@ export class XRequestClass<
   public abort() {
     clearTimeout(this.timeoutHandler);
     clearTimeout(this.streamTimeoutHandler);
+    clearTimeout(this.retryTimer);
     this.abortController.abort();
   }
 
@@ -342,6 +343,7 @@ export class XRequestClass<
       this.timeoutHandler = setTimeout(() => {
         this.isTimeout = true;
         this.finishRequest();
+        this.abortController.abort();
         callbacks?.onError?.(new Error("TimeoutError"));
       }, timeout);
     }
@@ -354,7 +356,10 @@ export class XRequestClass<
       .then(async response => {
         clearTimeout(this.timeoutHandler);
 
-        if (this.isTimeout) return;
+        if (this.isTimeout) {
+          void response.body?.cancel?.();
+          return;
+        }
 
         if (transformStream) {
           let transformer =
@@ -401,7 +406,11 @@ export class XRequestClass<
       })
       .catch(error => {
         clearTimeout(this.timeoutHandler);
+        clearTimeout(this.streamTimeoutHandler);
         this.finishRequest();
+        if (this.isTimeout || this.isStreamTimeout) {
+          return;
+        }
         const err =
           error instanceof Error || error instanceof DOMException
             ? error
@@ -502,39 +511,45 @@ export class XRequestClass<
     const chunks: Output[] = [];
     const iterator = stream[Symbol.asyncIterator]();
     let result: IteratorResult<Output, any>;
-    do {
-      if (streamTimeout) {
-        this.streamTimeoutHandler = setTimeout(() => {
-          this.isStreamTimeout = true;
-          this.finishRequest();
-          callbacks?.onError?.(
-            new Error("StreamTimeoutError"),
-            undefined,
-            response.headers,
-          );
-        }, streamTimeout);
-      }
-
-      result = await iterator.next();
-      clearTimeout(this.streamTimeoutHandler);
-      if (this.isStreamTimeout) {
-        break;
-      }
-
-      if (result.value) {
-        chunks.push(result.value);
-        callbacks?.onUpdate?.(result.value, response.headers);
-        if (typeof result?.value?.id !== "undefined") {
-          this.lastEventId = result.value.id;
+    try {
+      do {
+        if (streamTimeout) {
+          this.streamTimeoutHandler = setTimeout(() => {
+            this.isStreamTimeout = true;
+            this.finishRequest();
+            this.abortController.abort();
+            void iterator.return?.(undefined);
+            callbacks?.onError?.(
+              new Error("StreamTimeoutError"),
+              undefined,
+              response.headers,
+            );
+          }, streamTimeout);
         }
-      }
-    } while (!result.done);
-    if (streamTimeout) {
+
+        result = await iterator.next();
+        clearTimeout(this.streamTimeoutHandler);
+        if (this.isStreamTimeout) {
+          break;
+        }
+
+        if (result.value) {
+          chunks.push(result.value);
+          callbacks?.onUpdate?.(result.value, response.headers);
+          if (typeof result?.value?.id !== "undefined") {
+            this.lastEventId = result.value.id;
+          }
+        }
+      } while (!result.done);
+    } finally {
       clearTimeout(this.streamTimeoutHandler);
       if (this.isStreamTimeout) {
-        this.finishRequest();
-        return;
+        await iterator.return?.(undefined).catch(() => {});
       }
+    }
+    if (this.isStreamTimeout) {
+      this.finishRequest();
+      return;
     }
     this.finishRequest();
     callbacks?.onSuccess?.(chunks, response.headers);

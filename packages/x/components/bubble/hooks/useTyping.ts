@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from "vue";
 
 import type { BubbleAnimationOption, BubbleProps } from "../interface";
 
@@ -71,26 +71,30 @@ export function useTyping(params: {
   onTyping?: BubbleProps["onTyping"];
   onTypingComplete?: BubbleProps["onTypingComplete"];
 }) {
-  const renderedData = ref<OutputData[]>([]);
+  const renderedData = shallowRef<OutputData[]>([]);
   const animating = ref(false);
 
   const animationCfg = computed(() => normalizeTypingOption(params.typing()));
 
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let waitingForStream = false;
   let taskId = 0;
   let renderedText = "";
+  let donePrefix = "";
 
   const stop = () => {
     if (timer) {
       clearTimeout(timer);
       timer = null;
     }
+    waitingForStream = false;
   };
 
   const reset = (content: string) => {
     stop();
     taskId += 1;
     renderedText = content;
+    donePrefix = content;
     animating.value = false;
     renderedData.value = content
       ? [{ id: toUid(), text: content, done: true }]
@@ -101,6 +105,7 @@ export function useTyping(params: {
     stop();
     taskId += 1;
     renderedText = content;
+    donePrefix = content;
     renderedData.value = content
       ? [{ id: toUid(), text: content, done: true }]
       : [];
@@ -119,19 +124,27 @@ export function useTyping(params: {
     if (reason === "content") {
       const prefix = cfg.keepPrefix ? getLcp(content, renderedText) : "";
       renderedText = prefix;
+      donePrefix = prefix;
       renderedData.value = prefix
         ? [{ id: toUid(), text: prefix, done: true }]
         : [];
     }
 
     if (renderedText === content) {
-      finish(content);
+      if (!params.streaming()) {
+        finish(content);
+      }
       return;
     }
 
     stop();
     animating.value = true;
     const currentTask = ++taskId;
+
+    // Keep at most this many active fade-in chunks; older chunks have already
+    // finished fading in and can be coalesced into the single `done: true`
+    // prefix so long streaming responses stay O(1) in DOM nodes and array copies.
+    const MAX_LIVE_CHUNKS = 32;
 
     const stepOnce = () => {
       if (currentTask !== taskId) return;
@@ -150,20 +163,41 @@ export function useTyping(params: {
 
       if (!chunk) {
         if (params.streaming()) {
-          timer = setTimeout(stepOnce, nextCfg.interval);
+          // Sleep until `params.content()` or `params.streaming()` changes
+          // instead of polling `setTimeout` while waiting for network chunks.
+          timer = null;
+          waitingForStream = true;
           return;
         }
         finish(nextContent);
         return;
       }
 
+      waitingForStream = false;
       renderedText += chunk;
       const currentEntry: OutputData = {
         id: toUid(),
         text: chunk,
         done: false,
       };
-      renderedData.value = [...renderedData.value, currentEntry];
+      const prev = renderedData.value;
+      if (prev.length >= MAX_LIVE_CHUNKS) {
+        // Coalesce the oldest live entries into a single static `done: true`
+        // entry while keeping the newest entries' IDs stable for active fades.
+        const keepCount = MAX_LIVE_CHUNKS >> 1;
+        const cutIndex = prev.length - keepCount;
+        let merged = "";
+        for (let i = 0; i < cutIndex; i += 1) {
+          merged += prev[i]?.text ?? "";
+        }
+        donePrefix = merged;
+        const doneEntry: OutputData = prev[0]?.done
+          ? { id: prev[0].id, text: donePrefix, done: true }
+          : { id: toUid(), text: donePrefix, done: true };
+        renderedData.value = [doneEntry, ...prev.slice(cutIndex), currentEntry];
+      } else {
+        renderedData.value = [...prev, currentEntry];
+      }
       params.onTyping?.(renderedText, nextContent);
 
       timer = setTimeout(stepOnce, nextCfg.interval);
@@ -181,7 +215,12 @@ export function useTyping(params: {
         return;
       }
       if (content === renderedText) return;
-      if (animating.value && content.startsWith(renderedText)) return;
+      if (animating.value && content.startsWith(renderedText)) {
+        if (waitingForStream) {
+          runTyping("streaming");
+        }
+        return;
+      }
       runTyping("content");
     },
     { immediate: true },

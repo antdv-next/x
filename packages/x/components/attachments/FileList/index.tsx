@@ -150,12 +150,11 @@ export default defineComponent({
       for (const [index, item] of items.entries()) {
         const desc = getDescription(item);
 
-        let previewImg: string | undefined;
-        if (item.originFileObj) {
-          previewImg = await previewImage(item.originFileObj);
+        const existingUrl = item.thumbUrl || item.url;
+        let previewUrl = existingUrl;
+        if (!previewUrl && item.originFileObj) {
+          previewUrl = await previewImage(item.originFileObj);
         }
-
-        const previewUrl = item.thumbUrl || item.url || previewImg;
         const cardCls = `${props.prefixCls}-list-card`;
         const status = item.status;
 

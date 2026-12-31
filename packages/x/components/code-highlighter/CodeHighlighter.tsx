@@ -10,6 +10,7 @@ import { Button, Tooltip } from "antdv-next";
 import {
   computed,
   defineComponent,
+  onBeforeUnmount,
   ref,
   shallowRef,
   useAttrs,
@@ -112,19 +113,27 @@ export const XCodeHighlighter = defineComponent({
 
     const copied = ref(false);
     const highlightedHtml = shallowRef<string>("");
+    let highlightRequestId = 0;
+    let copyResetTimer: ReturnType<typeof setTimeout> | null = null;
 
     // Initialize Shiki and highlight code
     const highlightCode = async () => {
+      const requestId = ++highlightRequestId;
+      const content = props.content;
+      const language = props.language;
+      const theme = props.theme === "dark" ? "vitesse-dark" : "vitesse-light";
       try {
-        const html = await codeToHtml(props.content, {
-          lang: props.language,
-          theme: props.theme === "dark" ? "vitesse-dark" : "vitesse-light",
+        const html = await codeToHtml(content, {
+          lang: language,
+          theme,
         });
 
+        if (requestId !== highlightRequestId) return;
         highlightedHtml.value = html;
       } catch (e) {
+        if (requestId !== highlightRequestId) return;
         console.error("Failed to highlight code:", e);
-        highlightedHtml.value = `<pre><code>${escapeHtml(props.content)}</code></pre>`;
+        highlightedHtml.value = `<pre><code>${escapeHtml(content)}</code></pre>`;
       }
     };
 
@@ -135,6 +144,14 @@ export const XCodeHighlighter = defineComponent({
       },
       { immediate: true },
     );
+
+    onBeforeUnmount(() => {
+      highlightRequestId += 1;
+      if (copyResetTimer) {
+        clearTimeout(copyResetTimer);
+        copyResetTimer = null;
+      }
+    });
 
     function escapeHtml(str: string): string {
       return str
@@ -165,7 +182,11 @@ export const XCodeHighlighter = defineComponent({
         await navigator.clipboard.writeText(props.content);
         copied.value = true;
         props.onCopy?.(props.content);
-        setTimeout(() => {
+        if (copyResetTimer) {
+          clearTimeout(copyResetTimer);
+        }
+        copyResetTimer = setTimeout(() => {
+          copyResetTimer = null;
           copied.value = false;
         }, 2000);
       } catch (e) {

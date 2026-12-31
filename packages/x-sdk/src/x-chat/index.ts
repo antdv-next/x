@@ -12,13 +12,13 @@ import {
 } from "vue";
 
 import type { AnyObject } from "../_util/types";
+import type { AbstractChatProvider } from "../chat-providers";
 import type { ConversationData } from "../x-conversations";
+import type { AbstractXRequestClass } from "../x-request";
 import type { SSEOutput } from "../x-stream";
 import type { ConversationKey } from "./store";
 
 import resolveMaybeRef from "../_util/resolveMaybeRef";
-import { AbstractChatProvider } from "../chat-providers";
-import { AbstractXRequestClass } from "../x-request";
 import { ChatMessagesStore, chatMessagesStoreHelper } from "./store";
 
 export type SimpleType = string | number | boolean | object;
@@ -136,9 +136,11 @@ export default function useXChat<
   const originalConversationKey = config.conversationKey
     ? resolveMaybeRef(config.conversationKey)
     : undefined;
+  const ephemeralKey =
+    originalConversationKey === undefined ? generateConversationKey() : null;
 
   const conversationKey = ref<ConversationKey>(
-    originalConversationKey ?? generateConversationKey(),
+    originalConversationKey ?? ephemeralKey!,
   );
 
   if (config.conversationKey && isRef(config.conversationKey)) {
@@ -160,28 +162,62 @@ export default function useXChat<
   const activeStore = shallowRef<ChatMessagesStore<MessageInfo<ChatMessage>>>();
   const messages = shallowRef<MessageInfo<ChatMessage>[]>([]);
   const isDefaultMessagesRequestingRef = shallowRef(false);
+  const parsedCache = new WeakMap<
+    MessageInfo<ChatMessage>,
+    {
+      id: number | string;
+      message: ChatMessage;
+      status: MessageStatus;
+      parser: ParserFn<ChatMessage, ParsedMessage> | undefined;
+      result: MessageInfo<ParsedMessage>[];
+    }
+  >();
+
   const parsedMessages = computed(() => {
     const parser = config.parser;
     const list: MessageInfo<ParsedMessage>[] = [];
 
-    messages.value.forEach(agentMsg => {
+    for (let i = 0; i < messages.value.length; i += 1) {
+      const agentMsg = messages.value[i];
+      const cached = parsedCache.get(agentMsg);
+      if (
+        cached &&
+        cached.id === agentMsg.id &&
+        cached.message === agentMsg.message &&
+        cached.status === agentMsg.status &&
+        cached.parser === parser
+      ) {
+        for (let j = 0; j < cached.result.length; j += 1) {
+          list.push(cached.result[j]);
+        }
+        continue;
+      }
+
       const sourceMessage = agentMsg.message as ChatMessage;
       const rawParsedMsg = parser ? parser(sourceMessage) : sourceMessage;
       const bubbleMsgs = toArray(rawParsedMsg as ParsedMessage);
+      const itemResult: MessageInfo<ParsedMessage>[] = [];
 
-      bubbleMsgs.forEach((bubbleMsg, bubbleMsgIndex) => {
-        let key = agentMsg.id;
-        if (bubbleMsgs.length > 1) {
-          key = `${key}_${bubbleMsgIndex}`;
-        }
-
-        list.push({
+      for (let j = 0; j < bubbleMsgs.length; j += 1) {
+        const bubbleMsg = bubbleMsgs[j];
+        const key = bubbleMsgs.length > 1 ? `${agentMsg.id}_${j}` : agentMsg.id;
+        const parsedItem: MessageInfo<ParsedMessage> = {
           id: key,
           message: bubbleMsg,
           status: agentMsg.status,
-        });
+        };
+        itemResult.push(parsedItem);
+        list.push(parsedItem);
+      }
+
+      parsedCache.set(agentMsg, {
+        id: agentMsg.id,
+        message: agentMsg.message,
+        status: agentMsg.status,
+        parser,
+        result: itemResult,
       });
-    });
+    }
 
     return list;
   });
@@ -255,6 +291,11 @@ export default function useXChat<
     if (unsubscribeStore) {
       unsubscribeStore();
       unsubscribeStore = null;
+    }
+    if (ephemeralKey !== null) {
+      const ephemeralStore = chatMessagesStoreHelper.get(ephemeralKey);
+      ephemeralStore?.destroy();
+      IsRequestingMap.delete(ephemeralKey);
     }
   });
 
@@ -445,6 +486,7 @@ export default function useXChat<
           updatingMsgId = msg.id;
         }
       } else {
+        let updatedMsg: MessageInfo<ChatMessage> | undefined;
         requestStore.setMessages((ori: MessageInfo<ChatMessage>[]) => {
           return ori.map((info: MessageInfo<ChatMessage>) => {
             if (info.id === updatingMsgId) {
@@ -455,19 +497,20 @@ export default function useXChat<
                 status,
                 responseHeaders,
               });
-              return {
+              updatedMsg = {
                 ...info,
                 message: transformData,
                 status,
               };
+              return updatedMsg;
             }
             return info;
           });
         });
+        if (updatedMsg) {
+          msg = updatedMsg;
+        }
       }
-      msg =
-        requestStore.getMessages().find(info => info.id === updatingMsgId) ||
-        msg;
       return msg;
     };
     activeProvider.injectRequest({

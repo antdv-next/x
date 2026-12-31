@@ -176,7 +176,9 @@ export function useOrbRenderer(
   }
 
   function refresh() {
-    draw();
+    if (isShown()) {
+      draw();
+    }
     schedule();
   }
 

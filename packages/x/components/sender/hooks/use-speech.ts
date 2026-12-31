@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import warning from "../../_utils/warning";
 
@@ -29,35 +29,76 @@ export default function useSpeech(
     () => typeof speechConfig.value?.recording === "boolean",
   );
 
-  // Permission check
+  // Permission check — only query when speech is actually enabled and uncontrolled.
   let permissionStatus: PermissionStatus | null = null;
+  let permissionQueried = false;
+  let unmounted = false;
+  let isMounted = false;
+
+  const queryPermissionIfNeeded = () => {
+    if (
+      !isMounted ||
+      unmounted ||
+      permissionQueried ||
+      isControlled.value ||
+      !allowSpeech?.() ||
+      typeof navigator === "undefined" ||
+      !("permissions" in navigator)
+    ) {
+      return;
+    }
+    permissionQueried = true;
+    (navigator as any).permissions
+      .query({ name: "microphone" })
+      .then((status: PermissionStatus) => {
+        if (unmounted) return;
+        permissionState.value = status.state;
+        status.onchange = function () {
+          permissionState.value = this.state;
+        };
+        permissionStatus = status;
+      })
+      .catch((error: unknown) => {
+        if (unmounted) return;
+        const message = error instanceof Error ? error.message : String(error);
+        warning(
+          false,
+          "Sender",
+          `Browser does not support querying microphone permission. ${message}`,
+        );
+      });
+  };
 
   onMounted(() => {
-    if (!isControlled.value && "permissions" in navigator) {
-      (navigator as any).permissions
-        .query({ name: "microphone" })
-        .then((status: PermissionStatus) => {
-          permissionState.value = status.state;
-          status.onchange = function () {
-            permissionState.value = this.state;
-          };
-          permissionStatus = status;
-        })
-        .catch((error: unknown) => {
-          const message =
-            error instanceof Error ? error.message : String(error);
-          warning(
-            false,
-            "Sender",
-            `Browser does not support querying microphone permission. ${message}`,
-          );
-        });
-    }
+    isMounted = true;
+    queryPermissionIfNeeded();
   });
 
+  watch(
+    () => [allowSpeech?.(), isControlled.value] as const,
+    () => {
+      queryPermissionIfNeeded();
+    },
+  );
+
   onBeforeUnmount(() => {
+    unmounted = true;
     if (permissionStatus) {
       permissionStatus.onchange = null;
+      permissionStatus = null;
+    }
+    if (recognition) {
+      recognition.onstart = null;
+      recognition.onend = null;
+      recognition.onresult = null;
+      if (recording.value) {
+        try {
+          recognition.stop();
+        } catch {
+          // ignore stop errors on unmount
+        }
+      }
+      recognition = null;
     }
   });
 

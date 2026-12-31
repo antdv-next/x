@@ -1,6 +1,6 @@
 import type { Component, PropType } from "vue";
 
-import { computed, defineComponent, provide, ref, watch } from "vue";
+import { computed, defineComponent, provide, shallowRef, watch } from "vue";
 
 import type { XCardBoxProps } from "./interface";
 import type { Catalog, XCardCommand } from "./runtime/types";
@@ -25,10 +25,10 @@ const XCardBox = defineComponent({
     },
   },
   setup(props, { slots }) {
-    const catalogMap = ref<Map<string, Catalog>>(new Map());
-    const surfaceCatalogMap = ref<Map<string, string>>(new Map());
-    const commandQueue = ref<XCardCommand[]>([]);
-    const processedCount = ref(0);
+    const catalogMap = shallowRef<Map<string, Catalog>>(new Map());
+    const surfaceCatalogMap = shallowRef<Map<string, string>>(new Map());
+    const commandQueue = shallowRef<XCardCommand[]>([]);
+    let processedCount = 0;
 
     watch(
       () => props.commands?.length || 0,
@@ -37,48 +37,81 @@ const XCardBox = defineComponent({
 
         commandQueue.value = commands as XCardCommand[];
 
-        if (commands.length < processedCount.value) {
-          processedCount.value = 0;
+        if (commands.length < processedCount) {
+          processedCount = 0;
         }
 
-        const newCommands = commands.slice(processedCount.value);
+        const startIndex = processedCount;
+        // Advance cursor before awaiting so concurrent streaming batches do not
+        // reprocess the same commands or fire duplicate catalog fetches.
+        processedCount = commands.length;
+
+        const newCommands = commands.slice(startIndex);
+        let nextSurfaceMap: Map<string, string> | null = null;
+        const pendingCatalogIds = new Set<string>();
+
         for (const cmd of newCommands) {
           if ("createSurface" in cmd) {
             const { surfaceId, catalogId } = cmd.createSurface;
             if (catalogId) {
-              surfaceCatalogMap.value = new Map(surfaceCatalogMap.value).set(
-                surfaceId,
-                catalogId,
-              );
-
+              nextSurfaceMap ??= new Map(surfaceCatalogMap.value);
+              nextSurfaceMap.set(surfaceId, catalogId);
               if (!catalogMap.value.has(catalogId)) {
-                try {
-                  const catalog = await loadCatalog(catalogId);
-                  catalogMap.value = new Map(catalogMap.value).set(
-                    catalogId,
-                    catalog,
-                  );
-                } catch (error) {
-                  console.error(
-                    `Failed to load XCard catalog ${catalogId}:`,
-                    error,
-                  );
-                }
+                pendingCatalogIds.add(catalogId);
               }
             }
           }
 
           if ("deleteSurface" in cmd) {
             const surfaceId = cmd.deleteSurface.surfaceId;
-            if (surfaceCatalogMap.value.has(surfaceId)) {
-              const nextMap = new Map(surfaceCatalogMap.value);
-              nextMap.delete(surfaceId);
-              surfaceCatalogMap.value = nextMap;
+            const map = nextSurfaceMap ?? surfaceCatalogMap.value;
+            if (map.has(surfaceId)) {
+              nextSurfaceMap ??= new Map(surfaceCatalogMap.value);
+              nextSurfaceMap.delete(surfaceId);
             }
           }
         }
 
-        processedCount.value = commands.length;
+        if (nextSurfaceMap) {
+          surfaceCatalogMap.value = nextSurfaceMap;
+        }
+
+        if (pendingCatalogIds.size === 1) {
+          const [catalogId] = pendingCatalogIds;
+          try {
+            const catalog = await loadCatalog(catalogId);
+            catalogMap.value = new Map(catalogMap.value).set(
+              catalogId,
+              catalog,
+            );
+          } catch (error) {
+            console.error(`Failed to load XCard catalog ${catalogId}:`, error);
+          }
+        } else if (pendingCatalogIds.size > 1) {
+          const loaded = await Promise.all(
+            Array.from(pendingCatalogIds, async catalogId => {
+              try {
+                const catalog = await loadCatalog(catalogId);
+                return [catalogId, catalog] as const;
+              } catch (error) {
+                console.error(
+                  `Failed to load XCard catalog ${catalogId}:`,
+                  error,
+                );
+                return null;
+              }
+            }),
+          );
+          let nextCatalogMap: Map<string, Catalog> | null = null;
+          for (const entry of loaded) {
+            if (!entry) continue;
+            nextCatalogMap ??= new Map(catalogMap.value);
+            nextCatalogMap.set(entry[0], entry[1]);
+          }
+          if (nextCatalogMap) {
+            catalogMap.value = nextCatalogMap;
+          }
+        }
       },
       { immediate: true },
     );

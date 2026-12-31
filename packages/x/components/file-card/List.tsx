@@ -11,10 +11,17 @@ import {
   LeftOutlined,
   RightOutlined,
 } from "@antdv-next/icons";
-import { useResizeObserver } from "@vueuse/core";
 import { Button } from "antdv-next";
 import { useConfig } from "antdv-next/config-provider/context";
-import { computed, defineComponent, ref, TransitionGroup, watch } from "vue";
+import {
+  computed,
+  defineComponent,
+  onBeforeUnmount,
+  ref,
+  shallowRef,
+  TransitionGroup,
+  watch,
+} from "vue";
 
 import type {
   FileCardProps,
@@ -113,7 +120,7 @@ export const XFileCardList = defineComponent({
 
     const compCls = computed(() => `${props.prefixCls}-list`);
 
-    const list = ref<any[]>([]);
+    const list = shallowRef<any[]>([]);
 
     watch(
       () => props.items,
@@ -160,9 +167,27 @@ export const XFileCardList = defineComponent({
       pingEnd.value = false;
     };
 
-    useResizeObserver(containerRef, () => {
-      checkPing();
-    });
+    let resizeObserver: ResizeObserver | undefined;
+    const stopResizeObserver = () => {
+      resizeObserver?.disconnect();
+      resizeObserver = undefined;
+    };
+
+    watch(
+      containerRef,
+      node => {
+        stopResizeObserver();
+        if (node && typeof ResizeObserver !== "undefined") {
+          resizeObserver = new ResizeObserver(() => {
+            checkPing();
+          });
+          resizeObserver.observe(node);
+        }
+      },
+      { immediate: true },
+    );
+
+    onBeforeUnmount(stopResizeObserver);
 
     watch(
       () => [props.overflow, list.value.length] as const,

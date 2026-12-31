@@ -74,9 +74,9 @@ export default class DeepSeekChatProvider<
     if (!originMessageContent && currentThink) {
       content = `\n\n<think>\n\n${currentThink?.replace?.(/^\n{0,2}/, "")}`;
     } else if (
+      currentContent &&
       originMessageContent.includes("<think>") &&
-      !originMessageContent.includes("</think>") &&
-      currentContent
+      !originMessageContent.includes("</think>")
     ) {
       originMessageContent = originMessageContent.replace(
         "<think>",

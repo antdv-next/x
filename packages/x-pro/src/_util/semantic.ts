@@ -64,14 +64,24 @@ export function useMergeSemantic<
   stylesList: Ref<MaybeFn<StylesType, Props>[]>,
   info: Ref<{ props: Props }>,
 ) {
-  const resolvedClassNames = computed(() =>
-    classNamesList.value.map(classNames =>
-      resolveMaybeFn(classNames, info.value),
-    ),
-  );
-  const resolvedStyles = computed(() =>
-    stylesList.value.map(styles => resolveMaybeFn(styles, info.value)),
-  );
+  const resolvedClassNames = computed(() => {
+    const list = classNamesList.value;
+    let cachedInfo: { props: Props } | undefined;
+    return list.map(classNames => {
+      if (typeof classNames !== "function") return classNames;
+      cachedInfo ??= info.value;
+      return resolveMaybeFn(classNames, cachedInfo);
+    });
+  });
+  const resolvedStyles = computed(() => {
+    const list = stylesList.value;
+    let cachedInfo: { props: Props } | undefined;
+    return list.map(styles => {
+      if (typeof styles !== "function") return styles;
+      cachedInfo ??= info.value;
+      return resolveMaybeFn(styles, cachedInfo);
+    });
+  });
 
   return [
     computed(() =>

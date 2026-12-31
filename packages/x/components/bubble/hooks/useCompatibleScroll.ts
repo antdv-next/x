@@ -18,9 +18,15 @@ export function useCompatibleScroll(
   let scrolling: ReturnType<typeof setTimeout> | undefined;
   let callOnScrollNotNative = false;
   let isScrollToBottom = false;
+  let cachedReverse = false;
   let intersectionObserver: IntersectionObserver | undefined;
   let resizeObserver: ResizeObserver | undefined;
   let boundScrollDom: HTMLElement | undefined;
+
+  const refreshReverse = (scrollDom: HTMLElement) => {
+    cachedReverse = isReverse(scrollDom);
+    return cachedReverse;
+  };
 
   const clearTimer = () => {
     if (!scrolling) return;
@@ -46,8 +52,10 @@ export function useCompatibleScroll(
   };
 
   const handleScroll = (event: Event) => {
+    const scrollDom = scrollDomRef.value;
     const target = event.target as HTMLElement;
-    if (!isReverse(target)) return;
+    if (!scrollDom || target !== scrollDom) return;
+    if (!cachedReverse) return;
 
     lockedScrollBottomPos = target.scrollHeight + target.scrollTop;
 
@@ -111,14 +119,13 @@ export function useCompatibleScroll(
         resizeObserver = new ResizeObserver(() => {
           const currentScrollDom = scrollDomRef.value;
           if (!currentScrollDom) return;
+          const reverse = refreshReverse(currentScrollDom);
 
           if (scrolling) {
             if (isScrollToBottom) {
               requestAnimationFrame(() => {
                 currentScrollDom.scrollTo({
-                  top: isReverse(currentScrollDom)
-                    ? 0
-                    : currentScrollDom.scrollHeight,
+                  top: reverse ? 0 : currentScrollDom.scrollHeight,
                   behavior: "instant",
                 });
               });
@@ -126,14 +133,18 @@ export function useCompatibleScroll(
             return;
           }
 
-          if (isReverse(currentScrollDom) && shouldLock) {
+          if (reverse && shouldLock) {
             enforceScrollLock();
           }
         });
         resizeObserver.observe(contentDom);
       }
 
-      scrollDom.addEventListener("scroll", handleScroll, { capture: true });
+      refreshReverse(scrollDom);
+      scrollDom.addEventListener("scroll", handleScroll, {
+        capture: true,
+        passive: true,
+      });
       boundScrollDom = scrollDom;
     },
     { immediate: true },
