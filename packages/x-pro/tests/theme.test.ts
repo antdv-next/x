@@ -27,7 +27,9 @@ function expectTransitionRuleFor(
   property = "height",
 ) {
   expect(css).toMatch(
-    new RegExp(`\\.${motionClass}\\s*\\{[^}]*transition:[^}]*${property}`),
+    new RegExp(
+      `\\.${motionClass}(?:\\s*,[^{]*)?\\s*\\{[^}]*transition:[^}]*${property}`,
+    ),
   );
 }
 
@@ -163,6 +165,51 @@ describe("x-pro theme registration", () => {
     expectTransitionRuleFor(
       collectStyleText(),
       "ant-todo-list-header-counter-motion-leave-active",
+      "opacity",
+    );
+  });
+
+  it("writes the rail transition under the class name Vue actually applies", async () => {
+    const wrapper = mount(MessageScroller, {
+      attachTo: document.body,
+      global: { stubs: { transition: false } },
+      props: { navigation: "rail" },
+      slots: {
+        default: () => [
+          h("div", { "data-message-id": "message-1" }, "First"),
+          h("div", { "data-message-id": "message-2" }, "Second"),
+        ],
+      },
+    });
+
+    const viewport = wrapper.find(VIEWPORT_SELECTOR).element as HTMLElement;
+    Object.defineProperty(viewport, "scrollHeight", {
+      configurable: true,
+      value: 1200,
+    });
+    Object.defineProperty(viewport, "clientHeight", {
+      configurable: true,
+      value: 400,
+    });
+
+    await wrapper.setProps({ navigation: undefined });
+    await nextTick();
+    await wrapper.setProps({ navigation: "rail" });
+    await nextTick();
+
+    const rail = wrapper.find(".ant-message-scroller-rail");
+    expect(rail.exists()).toBe(true);
+    expect(rail.classes()).toContain(
+      "ant-message-scroller-rail-motion-enter-active",
+    );
+    expectTransitionRuleFor(
+      collectStyleText(),
+      "ant-message-scroller-rail-motion-enter-active",
+      "opacity",
+    );
+    expectTransitionRuleFor(
+      collectStyleText(),
+      "ant-message-scroller-rail-motion-leave-active",
       "opacity",
     );
   });

@@ -1,7 +1,7 @@
 import type { CSSObject } from "@antdv-next/cssinjs";
 import type { FullToken, GenerateStyle } from "antdv-next/theme/internal";
 
-import { Keyframes, unit } from "@antdv-next/cssinjs";
+import { unit } from "@antdv-next/cssinjs";
 
 import { genStyleHooks } from "../../theme/genStyleUtils";
 import {
@@ -35,19 +35,16 @@ interface MessageScrollerToken extends FullToken<"MessageScroller"> {
   motionEase: string;
 }
 
-const railEnter = new Keyframes("antMessageScrollerRailEnter", {
-  from: { opacity: 0 },
-  to: { opacity: 1 },
-});
-
 const genMessageScrollerStyle: GenerateStyle<
   MessageScrollerToken,
   CSSObject
 > = token => {
   const { componentCls, railWidth, railInset } = token;
   const viewportCls = `${componentCls}-viewport`;
+  const contentCls = `${componentCls}-content`;
   const railCls = `${componentCls}-rail`;
   const railTickCls = `${railCls}-tick`;
+  const railMotionCls = `${railCls}-motion`;
   const railScaleVar = resolveRailScaleVar(componentCls.replace(/^\./, ""));
   const backToBottomCls = `${componentCls}-back-to-bottom`;
   const backToBottomMotionCls = `${componentCls}-back-to-bottom-motion`;
@@ -103,19 +100,33 @@ const genMessageScrollerStyle: GenerateStyle<
       /**
        * `flow-root` 让内容层形成独立的块级格式化上下文，末位消息的外边距不会塌陷出滚动高度。
        */
-      [`${componentCls}-content`]: {
+      [contentCls]: {
         display: "flow-root",
       },
 
       /**
-       * 导轨开启时，视口内部收起原生滚动条并提前预留右侧安全间距，避免与刻度挤占同一空间，
-       * 同时防止导轨从无到有（首次挂载测算溢出或内容越过视口高度）时挤压内容宽度导致布局抖动。
+       * 导轨开启时提前预留右侧安全间距，避免导轨从无到有（首次挂载测算溢出或内容越过视口高度）时
+       * 挤压内容宽度导致布局抖动。
+       *
+       * 槽位通过内容层 `marginInlineEnd` 预留，而非视口 `paddingInlineEnd`：
+       * 这样宿主给 `styles.viewport` 或 `styles.content` 传 `padding` 简写（如 `padding: "4px 0"`）
+       * 时不会冲掉导轨安全间距，同时视口保持完整宽度以维持聚焦描边与滚轮热区。
        *
        * 该状态类与根元素同体，必须用 `&` 组成复合选择器，不能退化成后代选择器。
        */
       [`&${componentCls}-rail-enabled`]: {
+        [contentCls]: {
+          marginInlineEnd: `calc(${unit(railWidth)} + ${unit(token.paddingSM)})`,
+        },
+      },
+
+      /**
+       * 导轨开启时收起原生滚动条；但若节点不足两条却已溢出（`rail-fallback`），
+       * 不命中该规则，保留浏览器原生滚动条（不能对 `::-webkit-scrollbar` 反向覆盖 `display: block`，
+       * 否则 WebKit/Blink 会进入空自定义滚动条模式导致滚动条不可见）。
+       */
+      [`&${componentCls}-rail-enabled:not(${componentCls}-rail-fallback)`]: {
         [viewportCls]: {
-          paddingInlineEnd: `calc(${unit(railWidth)} + ${unit(token.paddingSM)})`,
           scrollbarWidth: "none",
           msOverflowStyle: "none",
           scrollbarGutter: "auto",
@@ -136,9 +147,22 @@ const genMessageScrollerStyle: GenerateStyle<
         justifyContent: "center",
         alignItems: "flex-end",
         width: railWidth,
-        animationName: railEnter,
-        animationDuration: token.motionDuration,
-        animationTimingFunction: token.motionEase,
+      },
+
+      [`${railMotionCls}-enter-from, ${railMotionCls}-leave-to`]: {
+        opacity: 0,
+      },
+
+      [`${railMotionCls}-enter-to, ${railMotionCls}-leave-from`]: {
+        opacity: 1,
+      },
+
+      [`${railMotionCls}-enter-active, ${railMotionCls}-leave-active`]: {
+        transition: `opacity ${motion}`,
+      },
+
+      [`${railMotionCls}-leave-active`]: {
+        pointerEvents: "none",
       },
 
       [`${railCls}-item`]: {
@@ -296,16 +320,12 @@ const genMessageScrollerStyle: GenerateStyle<
         },
 
       "@media (prefers-reduced-motion: reduce)": {
-        [railCls]: {
-          animation: "none",
-        },
-
         [`${railCls}-item, ${railTickCls}, ${componentCls}-preview-track, ${backToBottomCls}-button`]:
           {
             transition: "none",
           },
 
-        [`${backToBottomMotionCls}-enter-active, ${backToBottomMotionCls}-leave-active`]:
+        [`${railMotionCls}-enter-active, ${railMotionCls}-leave-active, ${backToBottomMotionCls}-enter-active, ${backToBottomMotionCls}-leave-active`]:
           {
             transition: "none",
           },

@@ -527,6 +527,85 @@ describe("MessageScroller", () => {
       await flushFrames();
 
       expect(wrapper.find(RAIL_SELECTOR).exists()).toBe(false);
+      expect(wrapper.find(".ant-message-scroller").classes()).not.toContain(
+        "ant-message-scroller-rail-fallback",
+      );
+    } finally {
+      dispose();
+    }
+  });
+
+  it("restores native scrollbar fallback when overflowing with fewer than two rail entries", async () => {
+    const dispose = installResizeObserverMock();
+
+    try {
+      const messages = ref(createMessages(1));
+      const wrapper = mount(MessageScroller, {
+        attachTo: document.body,
+        props: { navigation: "rail" },
+        slots: {
+          default: () =>
+            messages.value.map(message =>
+              h("div", { "data-message-id": message.id }, message.text),
+            ),
+        },
+      });
+      const root = wrapper.find(".ant-message-scroller");
+
+      // 未溢出时不触发回退类名，避免首屏闪烁原生滚动条。
+      setupOverflowingRail(wrapper, 300, 400);
+      await flushFrames();
+      expect(root.classes()).not.toContain(
+        "ant-message-scroller-rail-fallback",
+      );
+      expect(wrapper.find(RAIL_SELECTOR).exists()).toBe(false);
+
+      // 单条超长消息溢出：导轨不展示，打上 fallback 类以保留浏览器原生滚动条。
+      setupOverflowingRail(wrapper, 1200, 400);
+      await flushFrames();
+      expect(root.classes()).toContain("ant-message-scroller-rail-fallback");
+      expect(root.classes()).not.toContain("ant-message-scroller-rail-visible");
+      expect(wrapper.find(RAIL_SELECTOR).exists()).toBe(false);
+
+      // 第二条消息到达后导轨接管，立即撤回 fallback 类。
+      messages.value = createMessages(2);
+      await nextTick();
+      setupOverflowingRail(wrapper, 1400, 400);
+      await flushFrames();
+      expect(root.classes()).not.toContain(
+        "ant-message-scroller-rail-fallback",
+      );
+      expect(root.classes()).toContain("ant-message-scroller-rail-visible");
+      expect(wrapper.find(RAIL_SELECTOR).exists()).toBe(true);
+    } finally {
+      dispose();
+    }
+  });
+
+  it("clears preview highlight state when the rail hides", async () => {
+    const dispose = installResizeObserverMock();
+
+    try {
+      const wrapper = mountScroller({ navigation: "rail" });
+      setupOverflowingRail(wrapper, 1200, 400);
+      await flushFrames();
+
+      await railItem(wrapper, 1).trigger("pointerenter", {
+        pointerType: "mouse",
+      });
+      await nextTick();
+      expect(wrapper.find(PREVIEW_SELECTOR).exists()).toBe(true);
+
+      // 视口拉高不再溢出：导轨隐藏，先前的悬停态同步清空。
+      setupOverflowingRail(wrapper, 300, 400);
+      await flushFrames();
+      expect(wrapper.find(RAIL_SELECTOR).exists()).toBe(false);
+
+      // 重新溢出后不应残留之前的预览卡片。
+      setupOverflowingRail(wrapper, 1200, 400);
+      await flushFrames();
+      expect(wrapper.find(RAIL_SELECTOR).exists()).toBe(true);
+      expect(wrapper.find(PREVIEW_SELECTOR).exists()).toBe(false);
     } finally {
       dispose();
     }
@@ -695,17 +774,26 @@ describe("MessageScroller", () => {
       expect(css).not.toMatch(/\)px/);
       expect(css).not.toMatch(/\)var\(/);
       // 状态类与根元素同体：必须生成 `.ant-x.ant-x-state` 复合选择器，而不是后代选择器。
-      // 右侧安全间距绑定在 `rail-enabled` 上而非 `rail-visible`，避免导轨出现/消失时视口宽度跳变。
+      // 右侧安全间距落在内容层 `margin-inline-end` 并绑定在 `rail-enabled` 上而非 `rail-visible`，
+      // 既避免导轨出现/消失时视口宽度跳变，也不被 `styles.viewport` / `styles.content` 的 `padding` 简写冲掉。
       expect(css).toMatch(
         new RegExp(
-          `\\.ant-message-scroller\\.ant-message-scroller-rail-enabled ${VIEWPORT_SELECTOR.replace(".", "\\.")}\\s*\\{[^}]*padding-inline-end:`,
+          `\\.ant-message-scroller\\.ant-message-scroller-rail-enabled ${CONTENT_SELECTOR.replace(".", "\\.")}\\s*\\{[^}]*margin-inline-end:`,
+        ),
+      );
+      expect(css).toMatch(
+        new RegExp(
+          `\\.ant-message-scroller\\.ant-message-scroller-rail-enabled:not\\(\\.ant-message-scroller-rail-fallback\\) ${VIEWPORT_SELECTOR.replace(".", "\\.")}\\s*\\{[^}]*scrollbar-width:\\s*none`,
         ),
       );
       expect(css).not.toContain(
         `.ant-message-scroller.ant-message-scroller-rail-visible ${VIEWPORT_SELECTOR}`,
       );
+      expect(css).not.toContain(
+        `.ant-message-scroller.ant-message-scroller-rail-visible ${CONTENT_SELECTOR}`,
+      );
       expect(css).toMatch(
-        /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.ant-message-scroller-rail\s*\{[^}]*animation:\s*none/,
+        /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.ant-message-scroller-rail-motion-enter-active,\s*\.ant-message-scroller \.ant-message-scroller-rail-motion-leave-active[\s\S]*transition:\s*none/,
       );
     } finally {
       dispose();

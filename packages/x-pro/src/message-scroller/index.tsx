@@ -202,6 +202,7 @@ const MessageScroller = defineComponent<
           [`${prefixCls.value}-rtl`]: direction.value === "rtl",
           [`${prefixCls.value}-rail-enabled`]: railEnabled.value,
           [`${prefixCls.value}-rail-visible`]: rail.visible.value,
+          [`${prefixCls.value}-rail-fallback`]: rail.fallbackScrollbar.value,
         },
         xProConfig.value.class,
         props.rootClass,
@@ -300,78 +301,83 @@ const MessageScroller = defineComponent<
           </div>
         </section>
 
-        {railEnabled.value && rail.visible.value && (
-          <nav
-            ref={railRef}
-            class={clsx(`${prefixCls.value}-rail`, mergedClassNames.value.rail)}
-            style={mergedStyles.value.rail}
-            aria-label={localeText.value.navigationLabel}
-            onPointerleave={rail.handlePointerLeave}
-            onBlur={rail.handleBlur}
-          >
-            {rail.entries.value.map((entry, index) => {
-              const active = entry.id === rail.activeId.value;
-              const highlighted = entry.id === rail.highlightedId.value;
-              const distance =
-                rail.highlightedIndex.value < 0
-                  ? Number.POSITIVE_INFINITY
-                  : Math.abs(index - rail.highlightedIndex.value);
-              const scale = resolveRailScale(distance);
+        <Transition name={`${prefixCls.value}-rail-motion`}>
+          {railEnabled.value && rail.visible.value ? (
+            <nav
+              ref={railRef}
+              class={clsx(
+                `${prefixCls.value}-rail`,
+                mergedClassNames.value.rail,
+              )}
+              style={mergedStyles.value.rail}
+              aria-label={localeText.value.navigationLabel}
+              onPointerleave={rail.handlePointerLeave}
+              onBlur={rail.handleBlur}
+            >
+              {rail.entries.value.map((entry, index) => {
+                const active = entry.id === rail.activeId.value;
+                const highlighted = entry.id === rail.highlightedId.value;
+                const distance =
+                  rail.highlightedIndex.value < 0
+                    ? Number.POSITIVE_INFINITY
+                    : Math.abs(index - rail.highlightedIndex.value);
+                const scale = resolveRailScale(distance);
 
-              return (
-                <button
-                  key={entry.id}
-                  type="button"
-                  class={clsx(
-                    `${prefixCls.value}-rail-item`,
-                    mergedClassNames.value.railItem,
-                  )}
-                  style={[
-                    mergedStyles.value.railItem,
-                    createRailScaleStyle(prefixCls.value, scale),
-                    { height: `${rail.itemHeight.value}px` },
-                  ]}
-                  data-active={active ? "" : undefined}
-                  data-highlighted={highlighted ? "" : undefined}
-                  aria-current={active ? "location" : undefined}
-                  aria-label={formatMessageScrollerTemplate(
-                    localeText.value.railItemLabel,
-                    {
-                      index: index + 1,
-                      total: rail.entries.value.length,
-                    },
-                  )}
-                  onPointerenter={(event: PointerEvent) =>
-                    rail.handleItemPointerEnter(entry.id, event)
-                  }
-                  onPointerdown={(event: PointerEvent) =>
-                    rail.handleItemPointerDown(entry.id, event)
-                  }
-                  onFocus={(event: FocusEvent) =>
-                    rail.handleItemFocus(entry.id, event)
-                  }
-                  onClick={() => handleRailItemClick(entry)}
-                >
-                  {slots.railItem?.({
-                    item: entry.item,
-                    active,
-                    index,
-                    scale,
-                  }) ?? (
-                    <span
-                      class={clsx(
-                        `${prefixCls.value}-rail-tick`,
-                        mergedClassNames.value.railTick,
-                      )}
-                      style={mergedStyles.value.railTick}
-                      aria-hidden="true"
-                    />
-                  )}
-                </button>
-              );
-            })}
-          </nav>
-        )}
+                return (
+                  <button
+                    key={entry.id}
+                    type="button"
+                    class={clsx(
+                      `${prefixCls.value}-rail-item`,
+                      mergedClassNames.value.railItem,
+                    )}
+                    style={[
+                      mergedStyles.value.railItem,
+                      createRailScaleStyle(prefixCls.value, scale),
+                      { height: `${rail.itemHeight.value}px` },
+                    ]}
+                    data-active={active ? "" : undefined}
+                    data-highlighted={highlighted ? "" : undefined}
+                    aria-current={active ? "location" : undefined}
+                    aria-label={formatMessageScrollerTemplate(
+                      localeText.value.railItemLabel,
+                      {
+                        index: index + 1,
+                        total: rail.entries.value.length,
+                      },
+                    )}
+                    onPointerenter={(event: PointerEvent) =>
+                      rail.handleItemPointerEnter(entry.id, event)
+                    }
+                    onPointerdown={(event: PointerEvent) =>
+                      rail.handleItemPointerDown(entry.id, event)
+                    }
+                    onFocus={(event: FocusEvent) =>
+                      rail.handleItemFocus(entry.id, event)
+                    }
+                    onClick={() => handleRailItemClick(entry)}
+                  >
+                    {slots.railItem?.({
+                      item: entry.item,
+                      active,
+                      index,
+                      scale,
+                    }) ?? (
+                      <span
+                        class={clsx(
+                          `${prefixCls.value}-rail-tick`,
+                          mergedClassNames.value.railTick,
+                        )}
+                        style={mergedStyles.value.railTick}
+                        aria-hidden="true"
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
+          ) : null}
+        </Transition>
 
         {railEnabled.value && rail.visible.value && (
           <div class={`${prefixCls.value}-preview-layer`} aria-hidden="true">

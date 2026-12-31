@@ -69,7 +69,7 @@ export function useMessageScrollerRail(options: MessageScrollerRailOptions) {
   const hoveredId = ref<string>();
   const pinnedId = ref<string>();
   const focusedId = ref<string>();
-  const overflowing = ref(false);
+  const viewportOverflowing = ref(false);
   const viewportHeight = ref(0);
 
   /**
@@ -93,7 +93,18 @@ export function useMessageScrollerRail(options: MessageScrollerRailOptions) {
   const highlightedIndex = computed(() =>
     entries.value.findIndex(entry => entry.id === highlightedId.value),
   );
-  const visible = computed(() => enabled.value && overflowing.value);
+  const visible = computed(
+    () =>
+      enabled.value && viewportOverflowing.value && entries.value.length > 1,
+  );
+  /**
+   * 导轨开启但节点不足两条（例如单条超长回复或未匹配到 `itemSelector`）且视口已溢出时，
+   * 导轨不会出现；此时需要恢复原生滚动条，避免内容可滚却没有任何滚动指示器。
+   */
+  const fallbackScrollbar = computed(
+    () =>
+      enabled.value && viewportOverflowing.value && entries.value.length <= 1,
+  );
 
   /**
    * 视口装不下全部刻度时均匀压缩单项高度，保证导轨始终落在视口内。
@@ -134,13 +145,12 @@ export function useMessageScrollerRail(options: MessageScrollerRailOptions) {
   function measure() {
     const viewportElement = viewport.value;
     if (!viewportElement) {
-      overflowing.value = false;
+      viewportOverflowing.value = false;
       return;
     }
 
     viewportHeight.value = viewportElement.clientHeight;
-    overflowing.value =
-      entries.value.length > 1 &&
+    viewportOverflowing.value =
       viewportElement.scrollHeight > viewportElement.clientHeight + 1;
   }
 
@@ -200,7 +210,7 @@ export function useMessageScrollerRail(options: MessageScrollerRailOptions) {
     if (!enabled.value || !contentElement || !viewportElement) {
       entries.value = [];
       activeId.value = "";
-      overflowing.value = false;
+      viewportOverflowing.value = false;
       return;
     }
 
@@ -298,6 +308,14 @@ export function useMessageScrollerRail(options: MessageScrollerRailOptions) {
     pinnedId.value = undefined;
   }
 
+  watch(visible, value => {
+    if (!value) {
+      hoveredId.value = undefined;
+      pinnedId.value = undefined;
+      focusedId.value = undefined;
+    }
+  });
+
   watch(pinnedId, value => {
     if (value === undefined) {
       document.removeEventListener(
@@ -328,9 +346,11 @@ export function useMessageScrollerRail(options: MessageScrollerRailOptions) {
       subtree: true,
     });
 
-    resizeObserver = new ResizeObserver(scheduleSync);
-    resizeObserver.observe(contentElement);
-    resizeObserver.observe(viewportElement);
+    if (typeof ResizeObserver !== "undefined") {
+      resizeObserver = new ResizeObserver(scheduleSync);
+      resizeObserver.observe(contentElement);
+      resizeObserver.observe(viewportElement);
+    }
   }
 
   function disconnect() {
@@ -375,6 +395,7 @@ export function useMessageScrollerRail(options: MessageScrollerRailOptions) {
     highlightedIndex,
     itemHeight,
     visible,
+    fallbackScrollbar,
     sync,
     updateActive,
     handleItemClick,
