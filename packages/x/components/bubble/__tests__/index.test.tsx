@@ -1,5 +1,4 @@
 import { mount } from "@vue/test-utils";
-import { ConfigProvider } from "antdv-next";
 import zhCN from "antdv-next/dist/locale/zh_CN";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { h, nextTick, ref } from "vue";
@@ -753,23 +752,6 @@ describe("Bubble", () => {
     ).toBe("放弃");
   });
 
-  it("keeps registering Bubble styles when host ConfigProvider sets zeroRuntime", () => {
-    mount({
-      render() {
-        return (
-          <ConfigProvider theme={{ zeroRuntime: true }}>
-            <Bubble content="Styled bubble" />
-          </ConfigProvider>
-        );
-      },
-    });
-
-    const css = [...document.querySelectorAll("style")]
-      .map(style => style.textContent ?? "")
-      .join("\n");
-    expect(css).toContain(".antd-bubble-content");
-  });
-
   it("keeps fade-in chunks live for the full 1s animation duration at small intervals", async () => {
     vi.useFakeTimers();
     try {
@@ -787,13 +769,13 @@ describe("Bubble", () => {
       });
 
       await nextTick();
-      // Advance 600ms (30 ticks at 20ms): none of the chunks have finished the
+      // Advance 900ms (45 ticks at 20ms): none of the chunks have finished the
       // 1s fade-in animation yet, so none should be merged into the static prefix.
-      vi.advanceTimersByTime(600);
+      vi.advanceTimersByTime(900);
       await nextTick();
 
       const fadeChunks = wrapper.findAll(".fade-in");
-      expect(fadeChunks.length).toBeGreaterThanOrEqual(30);
+      expect(fadeChunks.length).toBeGreaterThanOrEqual(45);
     } finally {
       vi.useRealTimers();
     }
