@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { createStyles } from "antdv-style";
 
-import logoUrl from "@/assets/x.png";
 import { clsx } from "@/utils";
 
 import type { DocHeaderSharedProps } from "./header-shared";
+
+const logoUrl = "/x.svg";
 
 defineProps<DocHeaderSharedProps>();
 
@@ -77,7 +78,7 @@ const styleState = useStyles();
         )
       "
     >
-      <img :src="logoUrl" draggable="false" alt="logo" />
+      <img :src="logoUrl" width="32" height="32" draggable="false" alt="logo" />
       <span :class="styleState.styles.title">Antdv Next X</span>
     </router-link>
   </h1>

@@ -56,7 +56,10 @@ const { t } = useLocale();
 
 const contributors = ref<IContributors[]>([]);
 
-const formatContributors = (data: ICommitsData[]) => {
+const contributorsCache = new Map<string, IContributors[]>();
+
+const formatContributors = (data: ICommitsData[]): IContributors[] => {
+  if (!Array.isArray(data)) return [];
   const contributorMap = new Map<string, IContributors>();
 
   data.forEach(item => {
@@ -76,28 +79,42 @@ const formatContributors = (data: ICommitsData[]) => {
     }
   });
 
-  contributors.value = Array.from(contributorMap.values()).sort(
+  return Array.from(contributorMap.values()).sort(
     (a, b) => (b.count || 0) - (a.count || 0),
   );
 };
 
-watchEffect(async () => {
-  const pageRoute = docsRoutes.filter(r => r.name === route.name)?.[0];
+watchEffect(onCleanup => {
+  const pageRoute = docsRoutes.find(r => r.name === route.name);
   if (!pageRoute) {
-    return null;
+    contributors.value = [];
+    return;
   }
   const path = ((pageRoute.meta?.source ?? "") as string).replace(
     "..",
     "packages/docs/src",
   );
-  try {
-    const data = await fetch(
-      `https://api.github.com/repos/antdv-next/x/commits?path=${path}`,
-    ).then(res => res.json());
-    formatContributors(data);
-  } catch {
-    return null;
+  const cached = contributorsCache.get(path);
+  if (cached) {
+    contributors.value = cached;
+    return;
   }
+
+  const controller = new AbortController();
+  onCleanup(() => controller.abort());
+
+  fetch(`https://api.github.com/repos/antdv-next/x/commits?path=${path}`, {
+    signal: controller.signal,
+  })
+    .then(res => (res.ok ? res.json() : []))
+    .then(data => {
+      const formatted = formatContributors(data);
+      contributorsCache.set(path, formatted);
+      contributors.value = formatted;
+    })
+    .catch(() => {
+      // ignore abort or network errors
+    });
 });
 </script>
 

@@ -7,14 +7,28 @@ import {
   RightOutlined,
 } from "@antdv-next/icons";
 import { theme } from "antdv-next";
-import { computed, ref } from "vue";
+import { computed, onMounted, ref, shallowRef } from "vue";
 
 import { useLocale } from "@/composables/use-locale";
 import { useMobile } from "@/composables/use-mobile";
 
-import tokenMetaRes from "../../assets/token-meta.json";
-import tokenDataRes from "../../assets/token.json";
 import ColorChunk from "../color-chunk/index.vue";
+
+let cachedTokenAssetsPromise: Promise<{
+  tokenMeta: AnyObject;
+  tokenData: AnyObject;
+}> | null = null;
+
+function loadTokenAssets() {
+  cachedTokenAssetsPromise ??= Promise.all([
+    import("../../assets/token-meta.json"),
+    import("../../assets/token.json"),
+  ]).then(([metaMod, dataMod]) => ({
+    tokenMeta: metaMod.default as AnyObject,
+    tokenData: dataMod.default as AnyObject,
+  }));
+  return cachedTokenAssetsPromise;
+}
 
 defineOptions({
   name: "ComponentTokenTable",
@@ -30,8 +44,15 @@ const { isMobile } = useMobile();
 
 const { token: tokenState } = theme.useToken();
 
-const tokenMeta = tokenMetaRes as AnyObject;
-const tokenData = tokenDataRes as AnyObject;
+const tokenMeta = shallowRef<AnyObject | null>(null);
+const tokenData = shallowRef<AnyObject | null>(null);
+
+onMounted(() => {
+  void loadTokenAssets().then(assets => {
+    tokenMeta.value = assets.tokenMeta;
+    tokenData.value = assets.tokenData;
+  });
+});
 
 interface TokenData {
   name: string;
@@ -146,16 +167,18 @@ const columns = computed(() => [
 
 // SubTokenTable Logic
 const componentTokens = computed(() => {
-  const components = tokenMeta.components as Record<string, any>;
-  if (!props.component || !components[props.component]) return [];
+  const components = tokenMeta.value?.components as
+    | Record<string, any>
+    | undefined;
+  if (!props.component || !components?.[props.component]) return [];
   return components[props.component].map((item: any) => item.token);
 });
 
 const mergedGlobalTokens = computed(() => {
   const globalTokenSet = new Set<string>();
-  if (props.component) {
+  const data = tokenData.value as Record<string, any> | null;
+  if (props.component && data) {
     props.component.split(",").forEach(comp => {
-      const data = tokenData as Record<string, any>;
       const { global: globalTokens = [] } = data[comp] || {};
       globalTokens.forEach((token: string) => {
         globalTokenSet.add(token);
@@ -166,10 +189,14 @@ const mergedGlobalTokens = computed(() => {
 });
 
 function buildTokenData(tokens: string[], component?: string): TokenData[] {
+  const metaValue = tokenMeta.value;
+  const dataValue = tokenData.value;
+  if (!metaValue || !dataValue) return [];
+
   const isChinese = locale.value.startsWith("zh");
-  const components = tokenMeta.components as Record<string, any>;
-  const globalMeta = tokenMeta.global as Record<string, any>;
-  const data = tokenData as Record<string, any>;
+  const components = metaValue.components as Record<string, any>;
+  const globalMeta = metaValue.global as Record<string, any>;
+  const data = dataValue as Record<string, any>;
   const defToken = defaultToken as Record<string, any>;
 
   return [...tokens]

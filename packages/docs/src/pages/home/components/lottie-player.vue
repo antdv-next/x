@@ -6,6 +6,7 @@ declare global {
     lottie?: {
       loadAnimation: (options: Record<string, unknown>) => {
         play: () => void;
+        pause?: () => void;
         stop: () => void;
         setSpeed: (speed: number) => void;
         addEventListener: (name: string, cb: () => void) => void;
@@ -85,6 +86,10 @@ function ensureLottieScript() {
 
 async function initAnimation() {
   if (!rootRef.value) return;
+  const prefersReducedMotion =
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const ok = await ensureLottieScript();
   if (!ok || !window.lottie || !rootRef.value) return;
 
@@ -92,7 +97,7 @@ async function initAnimation() {
     container: rootRef.value,
     renderer: "svg",
     loop: props.loop,
-    autoplay: props.autoplay && !props.onVisiblePlay,
+    autoplay: !prefersReducedMotion && props.autoplay && !props.onVisiblePlay,
     path: props.path,
     rendererSettings: {
       preserveAspectRatio: "xMidYMid meet",
@@ -101,14 +106,22 @@ async function initAnimation() {
   animation.setSpeed(props.speed);
   props.onLoad?.(animation);
 
-  if (props.onVisiblePlay) {
+  if (prefersReducedMotion) return;
+
+  if (typeof IntersectionObserver !== "undefined") {
     observer = new IntersectionObserver(
       entries => {
         const [entry] = entries;
-        if (!entry?.isIntersecting || !animation) return;
-        animation.play();
+        if (!entry || !animation) return;
+        if (entry.isIntersecting) {
+          if (props.onVisiblePlay || props.autoplay) {
+            animation.play();
+          }
+        } else {
+          animation.pause?.();
+        }
       },
-      { threshold: 0.2 },
+      { threshold: props.onVisiblePlay ? 0.2 : 0.01 },
     );
     observer.observe(rootRef.value);
   }

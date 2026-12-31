@@ -1,11 +1,6 @@
 <script setup lang="ts">
 import { InfoCircleOutlined, PushpinOutlined } from "@antdv-next/icons";
-import vueLang from "@shikijs/langs/vue-html";
-import darkTheme from "@shikijs/themes/vitesse-dark";
-import lightTheme from "@shikijs/themes/vitesse-light";
 import { theme } from "antdv-next";
-import { createHighlighterCoreSync } from "shiki/core";
-import { createJavaScriptRegexEngine } from "shiki/engine/javascript";
 import { computed, ref } from "vue";
 
 import { useLocale } from "@/composables/use-locale";
@@ -32,12 +27,6 @@ const props = withDefaults(
     motion: false,
   },
 );
-
-const shiki = createHighlighterCoreSync({
-  themes: [darkTheme, lightTheme],
-  langs: [vueLang],
-  engine: createJavaScriptRegexEngine(),
-});
 
 export interface SemanticItem {
   name: string;
@@ -127,6 +116,34 @@ const componentNameParser = computed(() => {
     .replace(/^-/, "")}`;
 });
 
+function escapeCodeHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+// Lightweight deterministic highlighter for the fixed 5-line Vue prop template,
+// avoiding bundling Shiki (~545 KiB) or re-running syntax highlighting on hover.
+function highlightVueTemplate(code: string): string {
+  const escaped = escapeCodeHtml(code);
+  const highlighted = escaped
+    .replace(
+      /(&lt;\/?)([a-z][a-z0-9-]*)/g,
+      '$1<span class="semantic-hl-tag">$2</span>',
+    )
+    .replace(
+      /(\s)(:[a-zA-Z0-9_-]+)(=)/g,
+      '$1<span class="semantic-hl-attr">$2</span>$3',
+    )
+    .replace(/'([^']*)'/g, "<span class=\"semantic-hl-str\">'$1'</span>")
+    .replace(
+      /(\b[a-zA-Z_$][a-zA-Z0-9_$-]*)(:)(?=\s)/g,
+      '<span class="semantic-hl-key">$1</span>$2',
+    );
+  return `<span class="semantic-hl-root">${highlighted}</span>`;
+}
+
 function generateHighlightCode(semanticName: string): string {
   const classes = setPathValue(
     {},
@@ -166,14 +183,16 @@ function generateHighlightCode(semanticName: string): string {
 />`.trim();
   }
 
-  return shiki.codeToHtml(code, {
-    lang: "vue-html",
-    themes: {
-      light: "vitesse-light",
-      dark: "vitesse-dark",
-    },
-  });
+  return highlightVueTemplate(code);
 }
+
+const highlightedCodes = computed<Record<string, string>>(() => {
+  const map: Record<string, string> = {};
+  for (const semantic of props.semantics) {
+    map[semantic.name] = generateHighlightCode(semantic.name);
+  }
+  return map;
+});
 
 function togglePin(semanticName: string) {
   pinSemantic.value = pinSemantic.value === semanticName ? null : semanticName;
@@ -232,7 +251,7 @@ function togglePin(semanticName: string) {
                       >
                         <pre
                           dir="ltr"
-                        ><code dir="ltr" v-html="generateHighlightCode(semantic.name)" /></pre>
+                        ><code dir="ltr" v-html="highlightedCodes[semantic.name]" /></pre>
                       </a-typography>
                     </template>
                     <a-button size="small" type="text">
@@ -304,5 +323,37 @@ function togglePin(semanticName: string) {
 
 .semantic-list-item:not(:first-of-type) {
   border-top: 1px solid var(--ant-color-border-secondary);
+}
+
+:global(.semantic-hl-tag) {
+  color: #1e754f;
+}
+
+:global(.semantic-hl-attr) {
+  color: #b07d48;
+}
+
+:global(.semantic-hl-key) {
+  color: #998418;
+}
+
+:global(.semantic-hl-str) {
+  color: #b56959;
+}
+
+:global(.dark .semantic-hl-tag) {
+  color: #4d9375;
+}
+
+:global(.dark .semantic-hl-attr) {
+  color: #bd976a;
+}
+
+:global(.dark .semantic-hl-key) {
+  color: #cb7676;
+}
+
+:global(.dark .semantic-hl-str) {
+  color: #c98a7d;
 }
 </style>

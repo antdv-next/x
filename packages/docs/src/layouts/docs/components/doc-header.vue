@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { CloseOutlined, MenuOutlined } from "@antdv-next/icons";
-import { useMediaQuery, useWindowScroll, useWindowSize } from "@vueuse/core";
+import {
+  useDebounceFn,
+  useMediaQuery,
+  useWindowScroll,
+  useWindowSize,
+} from "@vueuse/core";
 import { createStyles } from "antdv-style";
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
@@ -27,7 +32,7 @@ const scrollDirection = ref<"up" | "down">("up");
 const bodyHeight = ref(1080);
 
 const isMobile = useMediaQuery(`(max-width: ${DOC_HEADER_MOBILE_MAX_WIDTH}px)`);
-const { y } = useWindowScroll();
+const { y } = useWindowScroll({ throttle: 50 });
 const { height } = useWindowSize();
 
 const isZhCN = computed(() => appStore.locale === "zh-CN");
@@ -41,14 +46,12 @@ function syncBodyHeight() {
     1080;
 }
 
-watch(
-  y,
-  (current, previous) => {
-    if (current === previous) return;
-    scrollDirection.value = current > previous ? "down" : "up";
-  },
-  { flush: "sync" },
-);
+const debouncedSyncBodyHeight = useDebounceFn(syncBodyHeight, 150);
+
+watch(y, (current, previous) => {
+  if (current === previous) return;
+  scrollDirection.value = current > previous ? "down" : "up";
+});
 
 watch(
   () => route.fullPath,
@@ -65,11 +68,11 @@ watch(isMobile, () => {
 
 onMounted(() => {
   syncBodyHeight();
-  window.addEventListener("resize", syncBodyHeight);
+  window.addEventListener("resize", debouncedSyncBodyHeight, { passive: true });
 });
 
 onUnmounted(() => {
-  window.removeEventListener("resize", syncBodyHeight);
+  window.removeEventListener("resize", debouncedSyncBodyHeight);
 });
 
 const isMini = computed(

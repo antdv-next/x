@@ -4,6 +4,7 @@ import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
 
 import { useLocale } from "@/composables/use-locale";
+import { useMobile } from "@/composables/use-mobile";
 
 import {
   getHomeRichSpecLink,
@@ -14,6 +15,7 @@ import {
 import LottiePlayer from "./lottie-player.vue";
 
 const { t, locale } = useLocale();
+const { isMobile } = useMobile();
 const router = useRouter();
 const animationDirection = ref<1 | -1>(1);
 
@@ -335,7 +337,7 @@ function onBackgroundLottieLoad(animation: {
         </div>
       </div>
 
-      <div :class="styleState.styles.lottie">
+      <div v-if="!isMobile" :class="styleState.styles.lottie">
         <LottiePlayer
           :on-load="onMainLottieLoad"
           path="https://mdn.alipayobjects.com/huamei_lkxviz/afts/file/n25_R7prS_0AAAAAQPAAAAgADtFMAQFr"

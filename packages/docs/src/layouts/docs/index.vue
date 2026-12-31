@@ -3,7 +3,8 @@ import type { MenuEmits, MenuItemType } from "antdv-next";
 
 import { EditOutlined } from "@antdv-next/icons";
 import { createStyles } from "antdv-style";
-import { computed, ref, watch } from "vue";
+import docsNavMeta from "virtual:docs-nav-meta";
+import { computed } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import { componentOverviewItems } from "@/components/component-overview/data";
@@ -151,70 +152,11 @@ interface ParsedPageMeta {
   tag?: string;
 }
 
-const docsRawPageLoaders = import.meta.glob("../../pages/**/*.md", {
-  query: "?raw",
-  import: "default",
-}) as Record<string, () => Promise<string>>;
-
-const docsRawPageLoaderBySource = new Map(
-  Object.entries(docsRawPageLoaders).map(([source, loader]) => [
-    normalizeSourcePath(source),
-    loader,
-  ]),
-);
-
 function normalizeSourcePath(path: string) {
   return path.replace(/^(\.\.\/)+/, "");
 }
 
-function toOptionalBoolean(value?: string) {
-  if (!value) return undefined;
-  const normalized = value
-    .trim()
-    .replace(/^['"]|['"]$/g, "")
-    .toLowerCase();
-  if (normalized === "true") return true;
-  if (normalized === "false") return false;
-  return undefined;
-}
-
-function parseFrontmatterMeta(markdown: string): ParsedPageMeta {
-  const frontmatterMatch = markdown.match(/^---\n([\s\S]*?)\n---/);
-  if (!frontmatterMatch) return {};
-
-  const frontmatter = frontmatterMatch[1];
-  if (!frontmatter) return {};
-
-  const title = toOptionalText(frontmatter.match(/^title:\s*(.+)$/m)?.[1]);
-  const subtitle = toOptionalText(
-    frontmatter.match(/^subtitle:\s*(.+)$/m)?.[1],
-  );
-  const order = toOptionalNumber(frontmatter.match(/^order:\s*(.+)$/m)?.[1]);
-  const hidden = toOptionalBoolean(frontmatter.match(/^hidden:\s*(.+)$/m)?.[1]);
-
-  const tag = toOptionalText(frontmatter.match(/^tag:\s*(.+)$/m)?.[1]);
-
-  const groupBlock = frontmatter.match(/^group:\s*\n((?:[ \t].*\n?)*)/m)?.[1];
-  const groupTitle = toOptionalText(
-    groupBlock?.match(/^[ \t]+title:\s*(.+)$/m)?.[1],
-  );
-  const groupOrder = toOptionalNumber(
-    groupBlock?.match(/^[ \t]+order:\s*(.+)$/m)?.[1],
-  );
-
-  return {
-    title,
-    subtitle,
-    tag,
-    order,
-    groupTitle,
-    groupOrder,
-    hidden,
-  };
-}
-
-const pageMetaBySource = ref(new Map<string, ParsedPageMeta>());
-const pageMetaLoadingSources = new Set<string>();
+const pageMetaBySource: Record<string, ParsedPageMeta> = docsNavMeta;
 const componentOverviewMetaBySlug = new Map(
   componentOverviewItems.map(item => [item.slug, item]),
 );
@@ -337,17 +279,6 @@ function createGroupedSiderItems(
   ] satisfies MenuItemType[];
 }
 
-function toOptionalNumber(value?: string) {
-  if (!value) return undefined;
-  const parsed = Number(value.trim().replace(/^['"]|['"]$/g, ""));
-  return Number.isFinite(parsed) ? parsed : undefined;
-}
-
-function toOptionalText(value?: string) {
-  if (!value) return undefined;
-  return value.trim().replace(/^['"]|['"]$/g, "");
-}
-
 // ============ Tag helpers (ref: Ant Design X) ============
 function isVersionNumber(value?: string) {
   return value && /^\d+\.\d+\.\d+$/.test(value);
@@ -381,55 +312,6 @@ const currentSectionKey = computed(() => {
   return `/${segments[0]}`;
 });
 
-async function ensurePageMetaForCurrentSection(
-  section: string,
-  locale: LocaleKey,
-) {
-  const routesInSection = docsRoutes.filter(item => {
-    if (item.meta?.locale !== locale) return false;
-    const normalizedPath = stripLocaleSuffix(normalizePath(item.path));
-    return (
-      normalizedPath === section || normalizedPath.startsWith(`${section}/`)
-    );
-  });
-
-  const loadingTasks: Promise<void>[] = [];
-
-  for (const item of routesInSection) {
-    const source = normalizeSourcePath(String(item.meta?.source || ""));
-    if (!source || pageMetaBySource.value.has(source)) continue;
-    if (pageMetaLoadingSources.has(source)) continue;
-
-    const loader = docsRawPageLoaderBySource.get(source);
-    if (!loader) continue;
-
-    pageMetaLoadingSources.add(source);
-    loadingTasks.push(
-      loader()
-        .then(markdown => {
-          const next = new Map(pageMetaBySource.value);
-          next.set(source, parseFrontmatterMeta(markdown));
-          pageMetaBySource.value = next;
-        })
-        .finally(() => {
-          pageMetaLoadingSources.delete(source);
-        }),
-    );
-  }
-
-  await Promise.all(loadingTasks);
-}
-
-watch(
-  [currentSectionKey, () => appStore.locale],
-  ([section, locale]) => {
-    if (!section) return;
-    const localeKey = locale === LOCALE_EN_US ? LOCALE_EN_US : LOCALE_ZH_CN;
-    void ensurePageMetaForCurrentSection(section, localeKey);
-  },
-  { immediate: true },
-);
-
 const siderItems = computed<MenuItemType[]>(() => {
   const section = currentSectionKey.value;
   if (!section) return [];
@@ -458,7 +340,7 @@ const siderItems = computed<MenuItemType[]>(() => {
     const lastSegment = segments.at(-1) || "";
     const isSectionIndex = withoutLocale === section;
     const source = normalizeSourcePath(String(item.meta?.source || ""));
-    const pageMeta = pageMetaBySource.value.get(source);
+    const pageMeta = pageMetaBySource[source];
     const fallbackMeta = getFallbackPageMeta(section, lastSegment, localeKey);
 
     return {

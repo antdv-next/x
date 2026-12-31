@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Id } from "flexsearch";
+import type { Document as FlexDocument, Id } from "flexsearch";
 import type { RouteLocationRaw } from "vue-router";
 
 import {
@@ -10,7 +10,6 @@ import {
 } from "@antdv-next/icons";
 import { onClickOutside, useDebounceFn } from "@vueuse/core";
 import { createStyles } from "antdv-style";
-import { Charset, Document } from "flexsearch";
 import { storeToRefs } from "pinia";
 import { computed, markRaw, nextTick, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
@@ -70,8 +69,8 @@ const loading = ref(false);
 const results = ref<SearchResultItem[]>([]);
 const activeIndex = ref(-1);
 const itemRefs = ref<Array<HTMLElement | null>>([]);
-const indexCache = new Map<Locale, Document<SearchDocument>>();
-const indexLoading = new Map<Locale, Promise<Document<SearchDocument>>>();
+const indexCache = new Map<Locale, FlexDocument<SearchDocument>>();
+const indexLoading = new Map<Locale, Promise<FlexDocument<SearchDocument>>>();
 
 const sectionIcons = {
   components: AppstoreOutlined,
@@ -216,14 +215,19 @@ async function scrollActiveIntoView() {
   }
 }
 
-function createIndex(targetLocale: Locale) {
+async function createIndex(targetLocale: Locale) {
+  const { Charset, Document } = await import("flexsearch");
+  const isZh = targetLocale === "zh-CN";
   return new Document<SearchDocument>({
-    tokenize: targetLocale === "zh-CN" ? "full" : "forward",
-    encoder: targetLocale === "zh-CN" ? Charset.CJK : Charset.Default,
+    encoder: isZh ? Charset.CJK : Charset.Default,
     cache: 100,
     document: {
       id: "id",
-      index: ["title", "content", "headers"],
+      index: [
+        { field: "title", tokenize: isZh ? "full" : "forward" },
+        { field: "headers", tokenize: isZh ? "full" : "forward" },
+        { field: "content", tokenize: "strict" },
+      ],
       store: ["title", "description", "path", "headers", "section"],
     },
   });
@@ -246,8 +250,11 @@ async function ensureIndex(targetLocale: Locale) {
   if (loadingPromise) return loadingPromise;
 
   const promise = (async () => {
-    const payload = await loadIndexData(targetLocale);
-    const index = markRaw(createIndex(targetLocale));
+    const [payload, rawIndex] = await Promise.all([
+      loadIndexData(targetLocale),
+      createIndex(targetLocale),
+    ]);
+    const index = markRaw(rawIndex);
     for (const [key, data] of Object.entries(payload.index))
       index.import(key, data);
 
