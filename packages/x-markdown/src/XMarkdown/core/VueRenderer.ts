@@ -26,31 +26,32 @@ type AnyDomNode = {
 const TEXT_NODE = 3;
 const ELEMENT_NODE = 1;
 
-const nodeChildren = (node: AnyDomNode): AnyDomNode[] =>
-  node.childNodes ? Array.from(node.childNodes as ArrayLike<AnyDomNode>) : [];
-
 const nodeTagName = (node: AnyDomNode): string =>
   (node.tagName || node.name || "").toLowerCase();
 
 const nodeText = (node: AnyDomNode): string =>
   typeof node.data === "string" ? node.data : (node.textContent ?? "");
 
-const nodeAttributes = (
+const copyNodeAttributes = (
   node: AnyDomNode,
-): Array<{ name: string; value: string }> => {
-  if (node.attributes) {
-    return Array.from(node.attributes, attr => ({
-      name: attr.name,
-      value: attr.value,
-    }));
+  target: Record<string, unknown>,
+): void => {
+  const attrs = node.attributes;
+  if (attrs) {
+    for (let i = 0; i < attrs.length; i++) {
+      const attr = attrs[i];
+      target[attr.name] = attr.value;
+    }
+    return;
   }
-  if (node.attribs) {
-    return Object.entries(node.attribs).map(([name, value]) => ({
-      name,
-      value,
-    }));
+  const attribs = node.attribs;
+  if (attribs) {
+    for (const key in attribs) {
+      if (Object.prototype.hasOwnProperty.call(attribs, key)) {
+        target[key] = attribs[key];
+      }
+    }
   }
-  return [];
 };
 
 const nodeGetAttribute = (node: AnyDomNode, name: string): string | null => {
@@ -60,15 +61,63 @@ const nodeGetAttribute = (node: AnyDomNode, name: string): string | null => {
       return value;
     }
   }
-  const lower = name.toLowerCase();
-  const attr = nodeAttributes(node).find(
-    item => item.name.toLowerCase() === lower,
-  );
-  return attr ? attr.value : null;
+  const attribs = node.attribs;
+  if (attribs) {
+    if (Object.prototype.hasOwnProperty.call(attribs, name)) {
+      return attribs[name];
+    }
+    const lower = name.toLowerCase();
+    if (Object.prototype.hasOwnProperty.call(attribs, lower)) {
+      return attribs[lower];
+    }
+    for (const key in attribs) {
+      if (
+        Object.prototype.hasOwnProperty.call(attribs, key) &&
+        key.toLowerCase() === lower
+      ) {
+        return attribs[key];
+      }
+    }
+    return null;
+  }
+  const attrs = node.attributes;
+  if (attrs) {
+    const lower = name.toLowerCase();
+    for (let i = 0; i < attrs.length; i++) {
+      if (attrs[i].name.toLowerCase() === lower) {
+        return attrs[i].value;
+      }
+    }
+  }
+  return null;
 };
 
 const DEFAULT_ANIMATION_DURATION = 200;
 const NON_WHITESPACE_REGEX = /[^\r\n\s]+/;
+const EMPTY_TAG_SET = new Set<string>();
+const ALLOWED_ATTRS = [
+  "class",
+  "style",
+  "aria-hidden",
+  "aria-label",
+  "role",
+  "xmlns",
+  "encoding",
+  "href",
+  "src",
+  "title",
+  "alt",
+  "target",
+  "rel",
+  "data-lang",
+  "data-block",
+  "data-state",
+  "data-raw",
+  "data-icon",
+  "data-description",
+  "icon",
+  "description",
+];
 const MATHML_TAGS = [
   "math",
   "maction",
@@ -117,6 +166,8 @@ const MATHML_TAGS = [
 
 export class VueRenderer {
   private options: Required<RendererOptions>;
+  private cachedComponentNames: string[] | null = null;
+  private cachedPurifyConfig: DOMPurifyConfig | null = null;
 
   constructor(options: RendererOptions = {}) {
     this.options = {
@@ -143,10 +194,11 @@ export class VueRenderer {
       // (`renderVNodeChildren`) does not read `.length` on `null`.
       return h(Fragment, []);
     }
-    const unclosedTags = detectUnclosedComponentTags(
-      html,
-      Object.keys(this.options.components),
-    );
+    const componentNames = this.getComponentNames();
+    const unclosedTags =
+      componentNames.length > 0 && html.includes("<")
+        ? detectUnclosedComponentTags(html, componentNames)
+        : EMPTY_TAG_SET;
     const purifyConfig = this.purifyConfig();
     const sanitizeFn = (DOMPurify as { sanitize?: unknown }).sanitize;
     const nodes =
@@ -175,10 +227,20 @@ export class VueRenderer {
     return h(Fragment, nodes);
   }
 
+  private getComponentNames(): string[] {
+    if (!this.cachedComponentNames) {
+      this.cachedComponentNames = Object.keys(this.options.components);
+    }
+    return this.cachedComponentNames;
+  }
+
   private purifyConfig(): DOMPurifyConfig {
+    if (this.cachedPurifyConfig) {
+      return this.cachedPurifyConfig;
+    }
     const allowedTags = [
       ...new Set([
-        ...Object.keys(this.options.components),
+        ...this.getComponentNames(),
         "p",
         "br",
         "span",
@@ -213,32 +275,11 @@ export class VueRenderer {
       ]),
     ];
 
-    return {
+    this.cachedPurifyConfig = {
       ALLOWED_TAGS: allowedTags,
-      ALLOWED_ATTR: [
-        "class",
-        "style",
-        "aria-hidden",
-        "aria-label",
-        "role",
-        "xmlns",
-        "encoding",
-        "href",
-        "src",
-        "title",
-        "alt",
-        "target",
-        "rel",
-        "data-lang",
-        "data-block",
-        "data-state",
-        "data-raw",
-        "data-icon",
-        "data-description",
-        "icon",
-        "description",
-      ],
+      ALLOWED_ATTR: ALLOWED_ATTRS,
     };
+    return this.cachedPurifyConfig;
   }
 
   private parseToVNodes(html: string, unclosedTags: Set<string>): VNode[] {
@@ -251,24 +292,24 @@ export class VueRenderer {
     container.innerHTML = `<div>${html}</div>`;
     const contentParent = container.firstElementChild ?? container;
     return this.buildVNodes(
-      Array.from(contentParent.childNodes) as AnyDomNode[],
+      contentParent.childNodes as unknown as ArrayLike<AnyDomNode>,
       unclosedTags,
     );
   }
 
   private buildVNodes(
-    domNodes: AnyDomNode[],
+    domNodes: ArrayLike<AnyDomNode>,
     unclosedTags: Set<string>,
   ): VNode[] {
     const cidRef = { tagIndexes: {} as Record<string, number> };
 
     const nodes: VNode[] = [];
-    domNodes.forEach(node => {
-      const vnode = this.convertNode(node, unclosedTags, cidRef);
+    for (let i = 0; i < domNodes.length; i++) {
+      const vnode = this.convertNode(domNodes[i], unclosedTags, cidRef);
       if (vnode) {
         nodes.push(vnode);
       }
-    });
+    }
 
     return nodes;
   }
@@ -321,12 +362,21 @@ export class VueRenderer {
       );
 
       const children: VNode[] = [];
-      nodeChildren(element).forEach(child => {
-        const childVNode = this.convertNode(child, unclosedTags, cidRef);
-        if (childVNode) {
-          children.push(childVNode);
+      const childNodes = element.childNodes as
+        | ArrayLike<AnyDomNode>
+        | undefined;
+      if (childNodes) {
+        for (let i = 0; i < childNodes.length; i++) {
+          const childVNode = this.convertNode(
+            childNodes[i],
+            unclosedTags,
+            cidRef,
+          );
+          if (childVNode) {
+            children.push(childVNode);
+          }
         }
-      });
+      }
 
       if (children.length === 0) {
         return h(customComponent as Component, componentProps);
@@ -353,16 +403,21 @@ export class VueRenderer {
     const children: VNode[] = [];
     const props: Record<string, unknown> = {};
 
-    nodeAttributes(element).forEach(attr => {
-      props[attr.name] = attr.value;
-    });
+    copyNodeAttributes(element, props);
 
-    nodeChildren(element).forEach(child => {
-      const childVNode = this.convertNode(child, unclosedTags, cidRef);
-      if (childVNode) {
-        children.push(childVNode);
+    const childNodes = element.childNodes as ArrayLike<AnyDomNode> | undefined;
+    if (childNodes) {
+      for (let i = 0; i < childNodes.length; i++) {
+        const childVNode = this.convertNode(
+          childNodes[i],
+          unclosedTags,
+          cidRef,
+        );
+        if (childVNode) {
+          children.push(childVNode);
+        }
       }
-    });
+    }
 
     return h(tagName, props, children);
   }
@@ -376,9 +431,7 @@ export class VueRenderer {
     const props: ComponentProps = {};
 
     // Parsed HTML attributes first.
-    nodeAttributes(element).forEach(attr => {
-      props[attr.name] = attr.value;
-    });
+    copyNodeAttributes(element, props);
     const htmlClass = typeof props.class === "string" ? props.class : "";
 
     // componentsProps are merged over the parsed HTML attributes, so extra
@@ -453,6 +506,8 @@ export class VueRenderer {
         ...this.options.components,
         ...options.components,
       };
+      this.cachedComponentNames = null;
+      this.cachedPurifyConfig = null;
     }
     if (options.componentsProps) {
       this.options.componentsProps = {

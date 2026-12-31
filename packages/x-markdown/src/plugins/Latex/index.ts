@@ -38,12 +38,40 @@ function isValidInlineDollarMatch(match: RegExpMatchArray, src: string) {
   return !/^\s|\s$/.test(text) && !/^\d/.test(src.slice(match[0].length));
 }
 
-function createRenderer(options: KatexOptions, newlineAfter: boolean) {
-  return (token: Token) =>
-    katex.renderToString(token.text, {
-      ...options,
-      displayMode: token.displayMode,
-    }) + (newlineAfter ? "\n" : "");
+const KATEX_CACHE_MAX = 256;
+
+function createRenderer(
+  options: KatexOptions,
+  newlineAfter: boolean,
+  cache?: Map<string, string>,
+) {
+  const suffix = newlineAfter ? "\n" : "";
+  return (token: Token) => {
+    if (cache) {
+      const key = `${token.displayMode ? 1 : 0}\0${token.text}`;
+      const cached = cache.get(key);
+      if (cached !== undefined) {
+        return cached;
+      }
+      const rendered =
+        katex.renderToString(token.text, {
+          ...options,
+          displayMode: token.displayMode,
+        }) + suffix;
+      if (cache.size >= KATEX_CACHE_MAX) {
+        const oldest = cache.keys().next().value;
+        if (oldest !== undefined) cache.delete(oldest);
+      }
+      cache.set(key, rendered);
+      return rendered;
+    }
+    return (
+      katex.renderToString(token.text, {
+        ...options,
+        displayMode: token.displayMode,
+      }) + suffix
+    );
+  };
 }
 
 function inlineKatex(renderer: Render, replaceAlignStart: boolean) {
@@ -52,19 +80,33 @@ function inlineKatex(renderer: Render, replaceAlignStart: boolean) {
     level: "inline" as ILevel,
     start(src: string) {
       const dollarIndex = src.indexOf("$");
-      const parenIndex = src.indexOf("\\(");
-      const bracketIndex = src.indexOf("\\[");
+      if (dollarIndex === 0) return 0;
 
-      const indices = [dollarIndex, parenIndex, bracketIndex].filter(
-        idx => idx !== -1,
-      );
-      return indices.length > 0 ? Math.min(...indices) : undefined;
+      let best = dollarIndex;
+      const parenIndex = src.indexOf("\\(");
+      if (parenIndex !== -1 && (best === -1 || parenIndex < best)) {
+        best = parenIndex;
+      }
+      const bracketIndex = src.indexOf("\\[");
+      if (bracketIndex !== -1 && (best === -1 || bracketIndex < best)) {
+        best = bracketIndex;
+      }
+      return best === -1 ? undefined : best;
     },
     tokenizer(src: string) {
-      const dollarMatch = src.match(inlineDollarRule);
-      if (dollarMatch && !isValidInlineDollarMatch(dollarMatch, src)) return;
+      const first = src[0];
+      let dollarMatch: RegExpMatchArray | null = null;
+      let nonStandardMatch: RegExpMatchArray | null = null;
 
-      const nonStandardMatch = src.match(inlineRuleNonStandard);
+      if (first === "$") {
+        dollarMatch = src.match(inlineDollarRule);
+        if (dollarMatch && !isValidInlineDollarMatch(dollarMatch, src)) return;
+      } else if (first === "\\") {
+        nonStandardMatch = src.match(inlineRuleNonStandard);
+      } else {
+        return;
+      }
+
       const match = dollarMatch || nonStandardMatch;
       if (!match) return;
 
@@ -104,12 +146,12 @@ function blockKatex(renderer: Render, replaceAlignStart: boolean) {
     name: "blockKatex",
     level: "block" as ILevel,
     tokenizer(src: string) {
+      const first = src[0];
+      if (first !== "$" && first !== "\\") return;
       const match = src.match(blockRule);
       if (match) {
-        let text = replaceAlign(match[2] || match[3].trim());
-        if (replaceAlignStart) {
-          text = replaceAlign(text);
-        }
+        const raw = match[2] || match[3].trim();
+        const text = replaceAlignStart ? replaceAlign(raw) : raw;
         return {
           type: "blockKatex",
           raw: match[0],
@@ -132,8 +174,14 @@ const Latex = (options?: LatexOption): TokenizerAndRendererExtension[] => {
     ...customKatexOptions,
   };
 
-  const inlineRenderer = createRenderer(katexOptions, true);
-  const blockRenderer = createRenderer(katexOptions, true);
+  // KaTeX `\gdef` can mutate a caller-supplied `macros` object across formulas,
+  // so only enable cross-render caching when no `macros` map is passed.
+  const cache = customKatexOptions?.macros
+    ? undefined
+    : new Map<string, string>();
+
+  const inlineRenderer = createRenderer(katexOptions, true, cache);
+  const blockRenderer = createRenderer(katexOptions, true, cache);
   return [
     inlineKatex(inlineRenderer, replaceAlignStart),
     blockKatex(blockRenderer, replaceAlignStart),

@@ -1,5 +1,9 @@
 const WHITESPACE_REGEX = /\s/;
-const TAG_NAME_CHAR_REGEX = /[a-zA-Z0-9-]/;
+const isTagNameChar = (code: number): boolean =>
+  (code >= 97 && code <= 122) || // a-z
+  (code >= 65 && code <= 90) || // A-Z
+  (code >= 48 && code <= 57) || // 0-9
+  code === 45; // -
 const VOID_ELEMENTS = new Set<string>([
   "area",
   "base",
@@ -51,15 +55,15 @@ const parseClosingTag = (
   }
 
   let scanPos = pos + 2;
-  let tagName = "";
+  const nameStart = scanPos;
 
   // No whitespace between '</' and the name: per the HTML spec '</' followed
   // by a non-letter is a bogus comment that closes nothing, so '</ div>' must
   // not pop a <div>.
-  while (scanPos < html.length && TAG_NAME_CHAR_REGEX.test(html[scanPos])) {
-    tagName += html[scanPos];
+  while (scanPos < html.length && isTagNameChar(html.charCodeAt(scanPos))) {
     scanPos++;
   }
+  const tagName = html.slice(nameStart, scanPos);
 
   while (scanPos < html.length && WHITESPACE_REGEX.test(html[scanPos])) {
     scanPos++;
@@ -82,12 +86,12 @@ const parseOpeningTag = (
   isSelfClosing: boolean;
 } | null => {
   let scanPos = pos + 1;
-  let tagName = "";
+  const nameStart = scanPos;
 
-  while (scanPos < html.length && TAG_NAME_CHAR_REGEX.test(html[scanPos])) {
-    tagName += html[scanPos];
+  while (scanPos < html.length && isTagNameChar(html.charCodeAt(scanPos))) {
     scanPos++;
   }
+  const tagName = html.slice(nameStart, scanPos);
 
   if (!tagName) {
     return null;
@@ -163,6 +167,10 @@ export function detectUnclosedComponentTags(
 
   let pos = 0;
   while (pos < html.length) {
+    const nextLt = html.indexOf("<", pos);
+    if (nextLt === -1) break;
+    pos = nextLt;
+
     const afterComment = skipComment(html, pos);
     if (afterComment !== pos) {
       pos = afterComment;
@@ -172,11 +180,6 @@ export function detectUnclosedComponentTags(
     const afterCDATA = skipCDATA(html, pos);
     if (afterCDATA !== pos) {
       pos = afterCDATA;
-      continue;
-    }
-
-    if (html[pos] !== "<") {
-      pos++;
       continue;
     }
 
@@ -301,13 +304,12 @@ const startsParagraphInterruptingBlock = (
   const closing = text[cursor] === "/";
   if (closing) cursor += 1;
 
-  let tagName = "";
-  while (cursor < text.length && TAG_NAME_CHAR_REGEX.test(text[cursor])) {
-    tagName += text[cursor];
+  const nameStart = cursor;
+  while (cursor < text.length && isTagNameChar(text.charCodeAt(cursor))) {
     cursor += 1;
   }
 
-  tagName = tagName.toLowerCase();
+  const tagName = text.slice(nameStart, cursor).toLowerCase();
   if (BLOCK_OPENER_TAGS.has(tagName)) return !closing;
   return PARAGRAPH_INTERRUPTING_TAGS.has(tagName);
 };
