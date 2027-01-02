@@ -190,12 +190,13 @@ export class XRequestClass<
 
   private timeoutHandler!: ReturnType<typeof setTimeout>;
   private streamTimeoutHandler!: ReturnType<typeof setTimeout>;
-  private abortController!: AbortController;
+  private abortController?: AbortController;
   private _state = reactive<XRequestReactiveState>({
     isTimeout: false,
     isStreamTimeout: false,
     isRequesting: false,
   });
+  private readonly _readonlyState = readonly(this._state);
   private lastManualParams?: Partial<Input>;
   private retryTimes = 0;
   private retryTimer!: ReturnType<typeof setTimeout>;
@@ -240,7 +241,7 @@ export class XRequestClass<
   }
 
   public get state() {
-    return readonly(this._state);
+    return this._readonlyState;
   }
 
   constructor(
@@ -268,7 +269,7 @@ export class XRequestClass<
     clearTimeout(this.timeoutHandler);
     clearTimeout(this.streamTimeoutHandler);
     clearTimeout(this.retryTimer);
-    this.abortController.abort();
+    this.abortController?.abort();
   }
 
   private init(
@@ -601,7 +602,7 @@ export class XRequestClass<
     if ((chunk as JSONOutPut)?.success === false) {
       const error = new Error((chunk as JSONOutPut).message || "System error");
       error.name = (chunk as JSONOutPut).name || "SystemError";
-      if (requestSignal === this.abortController.signal) {
+      if (requestSignal === this.abortController?.signal) {
         this.finishRequest();
       }
       callbacks?.onError?.(error, chunk, response.headers);

@@ -82,6 +82,27 @@ describe("XRequest", () => {
     expect(request.manual).toBe(true);
   });
 
+  it("returns the same readonly state proxy on every read", () => {
+    const request = XRequest("https://example.com/state", {
+      manual: true,
+      fetch: vi.fn() as any,
+    });
+
+    expect(request.state).toBe(request.state);
+  });
+
+  it("does not throw when abort() is called before run() in manual mode", () => {
+    const fetchMock = vi.fn();
+    const request = XRequest("https://example.com/abort", {
+      manual: true,
+      fetch: fetchMock as any,
+    });
+
+    expect(() => request.abort()).not.toThrow();
+    expect(request.isRequesting).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("supports plain middlewares object", async () => {
     const onRequest = vi.fn(
       async (baseURL: Parameters<typeof fetch>[0], options: RequestInit) => {
